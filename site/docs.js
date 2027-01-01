@@ -27,7 +27,7 @@
       for (let i = 0; i < Math.max(ROWS[m], ids.length); i++) rows.push({ id: ids[i], name: ids[i] ? (S.dishes[ids[i]] || { n: ids[i] }).n : '', cells: Object.fromEntries(lines.filter(l => l.m === m && l.d === ids[i]).map(l => [l.p, l])) });
       return { m, title: MEAL[m], rows }; });
     const one = {}, price = {}, sum = {}, rs = lines.filter(l => l.pc && l.q).map(l => l.q / l.pc).sort((a, b) => a - b), heads = n || rs[rs.length >> 1]; // на бумаге без числа детей — по остальным строкам
-    for (const p of Object.keys(t)) { one[p] = heads ? t[p] / heads : null; price[p] = C.rnd((D.price || {})[p] != null && !live(D) ? D.price[p] : L[p].price, 2); sum[p] = C.rnd(t[p] * price[p], 2); }
+    for (const p of Object.keys(t)) { one[p] = heads ? t[p] / heads : null; price[p] = C.rnd((D.price || {})[p] && !live(D) ? D.price[p] : L[p].price, 2); sum[p] = C.rnd(t[p] * price[p], 2); }
     return { D, only, lines, t, L, n, kids, cols, parts, one, price, sum, all: C.rnd(Object.values(sum).reduce((a, x) => a + x, 0), 2) };
   }
 
@@ -48,12 +48,12 @@
   const html = {
     req(F, S, o = {}) {
       const { D, cols, t } = F, k = D.kids || {}, blank = v => `<b class="ln v">${v || '&nbsp;'}</b>`;
-      const row = (title, key, f, bad) => `<tr class="sum"><th class="nm" scope="row">${title}</th>${cols.map(c => c ? td(`${key}|${c.p}`, 'v' + (bad && bad(c.p) ? ' err' : ''), t[c.p] || (F.only && t[c.p]) ? f(c.p) : '') : '<td></td>').join('')}</tr>`;
-      return `<div class="sheet"><div class="paper req"><div class="ph"><div><p>Наименование учреждение</p><p><span data-c="h|reqName" tabindex="-1">${esc(head(S, 'reqName'))}</span>МЕНЮ-ТРЕБОВАНИЕ на выдачу продуктов питания${blank(C.ru(D.date).slice(0, 5))}20${blank(D.date.slice(2, 4))}год</p>
+      const row = (title, key, f, bad) => `<tr class="sum"><th class="nm" scope="row">${title}</th>${cols.map(c => c ? td(`${key}|${c.p}`, 'v' + (bad && bad(c.p) ? ' err' : ''), t[c.p] || (F.only && t[c.p]) ? f(c.p) : '') : td('col|', '', '')).join('')}</tr>`;
+      return `<div class="sheet"><div class="paper req"><div class="ph"><div><p>Наименование учреждение</p><p><span data-c="h|reqName" tabindex="-1">${esc(head(S, 'reqName'))}</span>МЕНЮ-ТРЕБОВАНИЕ на выдачу продуктов питания<span data-c="date" tabindex="-1">${blank(C.ru(D.date).slice(0, 5))}20${blank(D.date.slice(2, 4))}год</span></p>
         <p data-c="k" tabindex="-1">Количество довольствующихся воспитанников${blank(F.kids ? F.kids + (+k.y && +k.s ? ` (${+k.s}+${+k.y})` : '') : o.need ? '<span class="err">?</span>' : '')}чел.Сотрудников${blank(+D.staff || '')}чел.</p></div><div><p>Утверждаю</p><p>Директор д/с</p></div></div>
         <table><colgroup><col class="c0">${cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm" rowspan="2"><big>Меню</big></th><th colspan="${cols.length}" class="cap">Наименование продуктов,подлежащих закладке в котел</th></tr>
         <tr>${cols.map((c, i) => c ? `<th class="up" ${c.print ? '' : `data-c="col|${c.p}" tabindex="-1"`}><span class="${c.print ? '' : 'v'}">${esc(c.label)}</span></th>` : `<th class="up" data-c="col|" tabindex="-1" aria-label="Добавить продукт"></th>`).join('')}</tr></thead><tbody>
-        ${F.parts.map(s => `<tr class="mt"><th class="nm" scope="rowgroup">${s.title}</th><td colspan="${cols.length}"></td></tr>${s.rows.map((r, i) => `<tr><th class="nm dish" data-c="d|${s.m}|${i}" tabindex="-1" scope="row"><i>${i + 1}.</i><span class="v">${esc(r.name)}</span></th>${cols.map(c => { if (!c) return '<td></td>'; const l = r.cells[c.p], key = `c|${s.m}|${i}|${c.p}`; return !l ? td(key, '', '') : l.q == null ? td(key, 'err', '?', 'Нет нормы') : td(key, 'x v', `<i>${val(l.q)}</i><u>${val(l.pc, 5)}</u>`); }).join('')}</tr>`).join('')}`).join('')}
+        ${F.parts.map(s => `<tr class="mt"><th class="nm" scope="rowgroup">${s.title}</th><td colspan="${cols.length}"></td></tr>${s.rows.map((r, i) => `<tr><th class="nm dish" data-c="d|${s.m}|${i}" tabindex="-1" scope="row"><i>${i + 1}.</i><span class="v">${esc(r.name)}</span></th>${cols.map(c => { if (!c) return td('col|', '', ''); const l = r.cells[c.p], key = `c|${s.m}|${i}|${c.p}`; return !l ? td(key, '', '') : l.q == null ? td(key, 'err', '?', 'Нет нормы') : td(key, 'x v', `<i>${val(l.q)}</i><u>${val(l.pc, 5)}</u>`); }).join('')}</tr>`).join('')}`).join('')}
         <tr class="gap"><th class="nm"></th>${cols.map(() => '<td></td>').join('')}</tr>
         ${row('Итого на одного человека', 'one', p => val(F.one[p], F.one[p] < 0.001 ? 4 : 3))}${row('Итого к выдаче', 'sum', p => val(t[p]), p => o.short && o.short(p))}${row('Цена', 'price', p => val(F.price[p], 2))}${row('На сумму', 'money', p => val(F.sum[p], 2))}
         </tbody></table><div class="pf"><span>выдал:</span><span>принял:</span></div></div></div>`;
@@ -61,16 +61,16 @@
     ved(V, S) {
       const pad = Array(V.cols - V.days.length).fill(0);
       return `<div class="sheet"><div class="paper ved"><h3>Накопительная&nbsp; ведомость</h3><p class="sub"><span data-c="h|vedName" tabindex="-1">${esc(head(S, 'vedName'))}</span> &emsp;&emsp;“<b class="ln">&nbsp;</b>”<b class="ln v w">${V.month}</b>${V.year}-ж.</p>
-        <table><colgroup><col class="c0"><col class="c1">${Array(V.cols).fill('<col>').join('')}<col class="c2"><col class="c2"><col class="c3"></colgroup><thead><tr><th>№</th><th class="nm">Наименнование продуктов</th>${V.days.map(d => `<th class="v dd" data-c="day|${d.date}" tabindex="-1">${+d.date.slice(8)}</th>`).join('')}${pad.map(() => '<th></th>').join('')}<th>к-во</th><th>цена</th><th>сумма</th></tr></thead><tbody>
-        ${V.rows.map((r, i) => `<tr><th>${i + 1}</th><th class="nm l" scope="row">${esc(r.label)}</th>${V.days.map(d => td(`v|${d.date}|${r.p}`, 'v', val((d.issue || {})[r.p]))).join('')}${pad.map(() => '<td></td>').join('')}${td(`vq|${r.p}`, 'v', val(r.out) || '')}${td(`vp|${r.p}`, 'v', val(r.price, 2))}${td(`vs|${r.p}`, 'v', val(r.sum, 2))}</tr>`).join('')}
+        <table><colgroup><col class="c0"><col class="c1">${Array(V.cols).fill('<col>').join('')}<col class="c2"><col class="c2"><col class="c3"></colgroup><thead><tr><th>№</th><th class="nm">Наименнование продуктов</th>${V.days.map(d => `<th class="v dd" data-c="day|${d.date}" tabindex="-1">${+d.date.slice(8)}</th>`).join('')}${pad.map(() => '<th data-c="vno" tabindex="-1"></th>').join('')}<th>к-во</th><th>цена</th><th>сумма</th></tr></thead><tbody>
+        ${V.rows.map((r, i) => `<tr><th>${i + 1}</th><th class="nm l" scope="row">${esc(r.label)}</th>${V.days.map(d => td(`v|${d.date}|${r.p}`, 'v', val((d.issue || {})[r.p]))).join('')}${pad.map(() => td('vno', '', '')).join('')}${td(`vq|${r.p}`, 'v', val(r.out) || '')}${td(`vp|${r.p}`, 'v', val(r.price, 2))}${td(`vs|${r.p}`, 'v', val(r.sum, 2))}</tr>`).join('')}
         <tr><th>${V.rows.length + 1}</th><th class="nm l" data-c="vadd" tabindex="-1" aria-label="Добавить продукт"></th>${Array(V.cols + 3).fill('<td></td>').join('')}</tr></tbody></table></div></div>`;
     },
     menu(M, S) {
       const s = S.settings;
       return `<div class="sheet"><div class="paper menu"><div class="ap"><p>Бекитемин</p><p data-c="h|menuHead" tabindex="-1">${esc(head(S, 'menuHead'))}</p><p>___________<span data-c="h|director" tabindex="-1">${esc(s.director) || '&emsp;&emsp;&emsp;'}</span></p></div>
-        <h3>Жумалык меню &nbsp; ${C.ru(M.mon)} ж - ${C.ru(M.days[4].date)}-ж</h3><table><colgroup><col class="c0">${M.days.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm">Убактысы</th>${M.days.map(d => `<th>${d.title}</th>`).join('')}</tr></thead><tbody>
-        ${M.rows.map(r => `<tr><th class="nm up3"><span>${r.title.join('<br>')}<br>${esc(r.time)}</span></th>${r.cells.map((c, i) => td(`w|${M.days[i].date}|${r.m}`, '', c.map(x => `<p><b>${esc(x.name)}</b> ${esc(x.out)}</p>`).join('') || '<p class="add">+</p>')).join('')}</tr>`).join('')}</tbody></table>
-        <div class="sg"><p>Медайым <span>${esc(s.nurse)}</span></p><p>Башкы ашпозчу <span>${esc(s.cook)}</span></p></div></div></div>`;
+        <h3>Жумалык меню &nbsp; ${C.ru(M.mon)} ж - ${C.ru(M.days[4].date)}-ж</h3><table><colgroup><col class="c0">${M.days.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm">Убактысы</th>${M.days.map(d => `<th data-c="day|${d.date}" tabindex="-1">${d.title}</th>`).join('')}</tr></thead><tbody>
+        ${M.rows.map(r => `<tr><th class="nm up3" data-c="time|${r.m}" tabindex="-1"><span>${r.title.join('<br>')}<br>${esc(r.time)}</span></th>${r.cells.map((c, i) => td(`w|${M.days[i].date}|${r.m}`, '', c.map(x => `<p><b>${esc(x.name)}</b> ${esc(x.out)}</p>`).join('') || '<p class="add">+</p>')).join('')}</tr>`).join('')}</tbody></table>
+        <div class="sg"><p>Медайым <span data-c="h|nurse" tabindex="-1">${esc(s.nurse) || '&emsp;&emsp;&emsp;'}</span></p><p>Башкы ашпозчу <span data-c="h|cook" tabindex="-1">${esc(s.cook) || '&emsp;&emsp;&emsp;'}</span></p></div></div></div>`;
     }
   };
   root.Docs = { req, ved, menu, html, head, portion, live, MON, TIMES, MEAL };

@@ -38,35 +38,47 @@
     return t;
   }
 
+  // Видел ли пересчёт эту выдачу или накладную. Что внесли после него, то меняет уже пересчитанный остаток.
+  const sawDay = (c, d) => c.seen ? !!c.seen.day : !!d && d.status !== 'draft', sawInv = (c, id) => !c.seen || (c.seen.inv || []).includes(id);
+
   // Движение по складу. Цена списания — средняя по остатку; возраст остатка — по очереди поставок.
+  // Внутри дня: накладные, выдача, пересчёт, затем внесённое после пересчёта.
   function ledger(S, from, to, opt = {}) {
-    const ev = [];
-    for (const i of Object.values(S.invoices)) for (const l of i.lines) if (l.p) {
-      const q = l.qty * (l.k || 1); if (q) ev.push({ p: l.p, date: i.date, o: 0, q, price: l.sum / q });
-    }
-    for (const d of Object.values(S.days)) if (d.date !== opt.skip && (d.status !== 'draft' || opt.drafts))
-      for (const [p, q] of Object.entries(d.status === 'draft' ? total(build(d, S)) : d.issue || {})) if (q) ev.push({ p, date: d.date, o: 1, q });
-    for (const c of Object.values(S.counts)) for (const [p, q] of Object.entries(c.items)) ev.push({ p, date: c.date, o: 2, q, price: (c.prices || {})[p] });
+    const ev = [], on = {}, L = {};
+    for (const c of Object.values(S.counts)) if (!(opt.skip === c.date && sawDay(c, S.days[c.date]))) (on[c.date] = on[c.date] || []).push(c);
+    const slot = (date, saw) => { const a = on[date] || [], i = a.findIndex(saw); return 3 * (i < 0 ? a.length : i); };
+    for (const id of Object.keys(S.products)) L[id] = { open: 0, in: 0, inSum: 0, out: 0, outSum: 0, adj: 0, adjSum: 0, end: 0, price: S.products[id].price || 0, neg: null, lots: [], since: '', moved: false, at: {} };
+    for (const a of Object.values(on)) { a.sort((x, y) => (x.at || '') < (y.at || '') ? -1 : 1);
+      a.forEach((c, n) => { for (const [p, q] of Object.entries(c.items)) { const price = (c.prices || {})[p]; ev.push({ p, date: c.date, k: 2, o: 3 * n + 2, q, price, start: c.start }); } }); }
+    for (const c of Object.values(S.counts)) if (c.start) for (const [p, v] of Object.entries(c.prices || {})) if (L[p] && !L[p].price) L[p].price = v; // цена начального остатка известна с первого дня
+    for (const x of Object.values(L)) x.p0 = x.price;
+    for (const [id, i] of Object.entries(S.invoices)) { const o = slot(i.date, c => sawInv(c, id)); for (const l of i.lines) if (l.p) {
+      const q = l.qty * (l.k || 1); if (q) ev.push({ p: l.p, date: i.date, k: 0, o, q, price: l.sum / q });
+    } }
+    for (const d of Object.values(S.days)) if (d.date !== opt.skip && (d.status !== 'draft' || (opt.drafts && d.date >= (S.today || '')))) { const o = 1 + slot(d.date, c => sawDay(c, d));
+      for (const [p, q] of Object.entries(d.status === 'draft' ? total(build(d, S)) : d.issue || {})) if (q) ev.push({ p, date: d.date, k: 1, o, q, price: d.status !== 'draft' && (d.price || {})[p] }); }
     ev.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.o - b.o);
-    const L = {};
-    for (const id of Object.keys(S.products)) L[id] = { open: 0, in: 0, inSum: 0, out: 0, outSum: 0, adj: 0, adjSum: 0, end: 0, price: S.products[id].price || 0, neg: null, lots: [], first: null };
     for (const e of ev) {
       const x = L[e.p]; if (!x || (to && e.date > to)) continue;
       const inside = !from || e.date >= from;
-      if (e.o === 0) {
-        x.price = x.end > 0 && x.price ? (x.end * x.price + e.q * e.price) / (x.end + e.q) : e.price;
+      const first = !x.since || (e.start && x.since === e.date && (!x.moved || e.q > x.end)); x.since = x.since || e.date; if (e.k < 2) x.moved = true;
+      if (e.k === 0) {
+        if (e.price) x.price = x.end > 0 && x.price ? (x.end * x.price + e.q * e.price) / (x.end + e.q) : e.price;
         x.end = rnd(x.end + e.q); x.lots.push({ date: e.date, q: e.q });
         if (inside) { x.in = rnd(x.in + e.q); x.inSum += e.q * e.price; } else x.open = x.end;
         continue;
       }
-      let q = e.o === 1 ? e.q : rnd(x.end - e.q);
+      let q = e.k === 1 ? e.q : rnd(x.end - e.q);
+      if (e.k === 2 && e.start && first && q < 0 && x.p0) x.price = x.end > 0 && x.price ? (x.end * x.price - q * x.p0) / (x.end - q) : x.p0;
       x.end = rnd(x.end - q);
-      if (e.o === 1) {
-        if (inside) { x.out = rnd(x.out + q); x.outSum += q * x.price; }
+      if (e.k === 1) {
+        // проведённый день держит цену своего бланка, чтобы ведомость сходилась с требованиями
+        if (inside) { x.out = rnd(x.out + q); x.outSum += q * (e.price ? rnd(e.price, 2) : x.price); } x.at[e.date] = x.price;
         if (x.end < -0.0005 && !x.neg) x.neg = { date: e.date, q: x.end };
       } else {
         x.neg = null; if (e.price && !x.price) x.price = e.price;
-        if (inside) { x.adj = rnd(x.adj - q); x.adjSum -= q * x.price; }
+        // первый остаток — это начало учёта, а не излишек; в тот же день его можно поправить
+        if (inside && e.start && first) x.open = rnd(x.open - q); else if (inside) { x.adj = rnd(x.adj - q); x.adjSum -= q * x.price; }
         if (q < 0) { x.lots.push({ date: e.date, q: -q }); q = 0; }
       }
       if (!inside) x.open = x.end;
@@ -85,10 +97,12 @@
     const r = [], add = (lvl, text) => r.push({ lvl, text });
     if (!i.no) add('bad', 'нет номера');
     if (!i.date || i.noDay) add('bad', 'нет дня поставки');
+    if (i.date && S.today && i.date > S.today) add('bad', 'день поставки ещё не наступил');
     if (!i.basis) add('warn', 'не указано основание (договор или счёт-фактура)');
     let t = 0;
     for (const l of i.lines) {
       t += +l.sum || 0;
+      if (!(l.qty > 0)) add('bad', `${l.name || 'строка ' + (i.lines.indexOf(l) + 1)}: не указано количество`); else if (!(l.sum > 0)) add('bad', `${l.name || 'строка ' + (i.lines.indexOf(l) + 1)}: не указана цена`);
       if (Math.abs(l.qty * l.price - l.sum) > 0.5) add('bad', `${l.name}: ${num(l.qty)} × ${num(l.price)} = ${num(l.qty * l.price, 2)}, а записано ${num(l.sum, 2)}`);
       if (!l.p) add('bad', `${l.name || 'строка ' + (i.lines.indexOf(l) + 1)}: не выбран продукт для склада`);
       if (l.calc) add('warn', `${l.name}: ${l.calc === 'sum' ? 'суммы' : 'цены'} в документе нет, посчитана программой`);
@@ -138,15 +152,16 @@
     const from = ym + '-01', end = monthEnd(ym), to = end < today ? end : today, M = S.months[ym] || {};
     const L = ledger(S, from, end), skip = unknown(S, ym);
     const inv = Object.entries(S.invoices).filter(([, i]) => inMonth(i.date, ym)), days = Object.values(S.days).filter(d => inMonth(d.date, ym)).sort((a, b) => a.date < b.date ? -1 : 1);
-    const made = days.filter(d => d.status !== 'draft');
+    const made = days.filter(d => d.status !== 'draft'), last0 = (made[made.length - 1] || {}).date;
     for (const [id, i] of inv) for (const c of checkInvoice(i, S)) add(c.lvl, 'Накладные', `${i.no ? `№ ${i.no}` : i.noDay ? 'За месяц' : `От ${ru(i.date)}`}: ${c.text}`, { v: 'nakladnye', id });
     const nk = made.filter(d => !((+((d.kids || {}).s) || 0) + (+((d.kids || {}).y) || 0)));
     if (nk.length) add('bad', 'Меню-требования', nk.length === 1 ? `${ru(nk[0].date)}: не указано число детей` : `Не указано число детей: ${nk.length} дн. (${nk.slice(0, 3).map(d => ru(d.date).slice(0, 5)).join(', ')}${nk.length > 3 ? '…' : ''})`, { v: 'den', date: nk[0].date });
     for (const d of made) for (const c of checkDay(d, S)) if (c.text !== 'не указано число детей') add(c.lvl, 'Меню-требования', `${ru(d.date).slice(0, 5)}: ${c.text}`, { v: 'den', date: d.date });
-    const free = Object.keys(L).filter(p => (L[p].out || L[p].end > 0) && !L[p].price && !skip.has(p));
-    if (free.length) add('bad', 'Склад', `Нет цены, расход считается по 0 сом: ${free.slice(0, 5).map(nm).join(', ')}${free.length > 5 ? ` и ещё ${free.length - 5}` : ''}. Внесите накладную с ценой`, { v: 'nakladnye' });
+    const nil = p => made.find(d => (d.issue || {})[p] && !L[p].at[d.date] && !(d.price || {})[p]), free = Object.keys(L).filter(p => !skip.has(p) && (nil(p) || (L[p].end > 0 && !L[p].price)));
+    if (free.length) add('bad', 'Склад', `Нет цены, расход считается по 0 сом: ${free.slice(0, 5).map(nm).join(', ')}${free.length > 5 ? ` и ещё ${free.length - 5}` : ''}. Откройте требование, нажмите на графу «Цена» и впишите`, { v: 'den', date: (free.map(nil).find(Boolean) || {}).date || last0 });
     const last = made.length ? made[made.length - 1].date : null;
-    if (last) { const gap = []; for (let x = from; x <= (to < last ? to : last); x = plus(x, 1)) if (isWork(x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
+    if (last) { const gap = []; const begin = [...Object.values(S.days).filter(d => d.status !== 'draft'), ...Object.values(S.counts)].map(d => d.date).sort()[0]; for (let x = from > begin ? from : begin; x <= (to < last ? to : last); x = plus(x, 1)) if (isWork(x) && !isHoliday(x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
+    for (const d of made) { const c = Object.entries(d.price || {}).filter(([p, v]) => v && L[p] && L[p].at[d.date] && Math.abs(rnd(v, 2) - rnd(L[p].at[d.date], 2)) > 0.005); if (c.length) add('warn', 'Меню-требования', `${ru(d.date).slice(0, 5)}: после выдачи внесли или исправили накладную, цена изменилась: ${c.slice(0, 4).map(([p, v]) => `${nm(p)} ${num(v, 2)} → ${num(L[p].at[d.date], 2)}`).join(', ')}${c.length > 4 ? ` и ещё ${c.length - 4}` : ''}. Нажмите «Исправить», сохраните и подшейте новый бланк`, { v: 'den', date: d.date }); }
     const uns = made.filter(d => !d.signed);
     if (uns.length) add('warn', 'Меню-требования', `Нет отметки, что подписанный бланк подшит: ${uns.length} из ${made.length}`, { v: 'den', date: uns[0].date });
     for (const [p, x] of Object.entries(L)) if (x.neg && inMonth(x.neg.date, ym)) add('bad', 'Склад', `${nm(p)}: списано больше, чем получено. С ${ru(x.neg.date).slice(0, 5)} минус, на конец месяца ${num(x.end)} ${S.products[p].u}`, { v: 'sklad' });
@@ -185,7 +200,7 @@
     const need = {}, dd = Object.values(S.days).filter(d => d.status === 'draft' && d.date >= today && Object.values(d.meals || {}).flat().length).sort((a, b) => a.date < b.date ? -1 : 1);
     for (const d of dd) for (const [p, q] of Object.entries(total(build(d, S)))) need[p] = rnd((need[p] || 0) + q);
     const L = ledger(S), rows = [];
-    for (const [p, q] of Object.entries(need)) { const have = Math.max(0, L[p].end); if (q > have + 0.0005) rows.push({ p, need: q, have, buy: piece(S.products[p].u) ? Math.ceil(q - have) : Math.ceil((q - have) * 2) / 2, price: L[p].price }); }
+    for (const [p, q] of Object.entries(need)) { const have = Math.max(0, L[p].end); if (q > have + 0.0005) rows.push({ p, need: q, have, buy: Math.ceil(rnd((q - have) * (piece(S.products[p].u) ? 1 : 2))) / (piece(S.products[p].u) ? 1 : 2), price: L[p].price }); }
     return { days: dd, rows };
   }
 
@@ -222,5 +237,5 @@
     return out;
   }
 
-  root.Core = { isHoliday, plan, MEALS, rnd, num, ru, iso, at, plus, isWork, monday, piece, build, total, ledger, checkInvoice, checkDay, audit, unknown, portions, order, monthEnd, normUnit, inMonth };
+  root.Core = { sawDay, sawInv, isHoliday, plan, MEALS, rnd, num, ru, iso, at, plus, isWork, monday, piece, build, total, ledger, checkInvoice, checkDay, audit, unknown, portions, order, monthEnd, normUnit, inMonth };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -95,7 +95,7 @@
   }
 
   function act(wb, c, S) {
-    const L = C.ledger(S, null, C.plus(c.date, -1)), ws = sheet(wb, 'Пересчёт ' + C.ru(c.date).slice(0, 5), false, [4, 28, 7, 13, 13, 13, 14]); let r = 1;
+    const L = C.ledger(S, null, c.date), base = 'Пересчёт ' + C.ru(c.date).slice(0, 5), twin = wb.worksheets.filter(w => w.name.startsWith(base)).length, ws = sheet(wb, base + (twin ? ` (${twin + 1})` : ''), false, [4, 28, 7, 13, 13, 13, 14]); let r = 1;
     wide(ws, r++, 7, `Акт пересчёта продуктов на складе от ${C.ru(c.date)} г.`, { b: 1, size: 13, h: 'center' }); wide(ws, r++, 7, S.settings.name || '', { h: 'center' });
     line(ws, r++, ['№', 'Продукт', 'Ед.', 'По книге', 'Фактически', 'Разница', 'Сумма, сом'], { b: 1, h: 'center' });
     Object.keys(c.items).sort((a, b) => S.products[a].o - S.products[b].o).forEach((p, i) => { const b = (c.book || {})[p] != null ? c.book[p] : L[p].end; line(ws, r, [i + 1, name(S, p), S.products[p].u, b, c.items[p], { formula: `ROUND(E${r}-D${r},3)`, result: C.rnd(c.items[p] - b) }, C.rnd((c.items[p] - b) * (L[p].price || (c.prices || {})[p] || 0), 2)], { size: 10 }); r++; });

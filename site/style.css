@@ -49,7 +49,7 @@ td small{display:block;color:var(--mut);font-size:13px;line-height:1.35}tr.bad t
 @media(min-width:900px){.line{grid-template-columns:2fr 2fr 1fr repeat(4,.8fr) auto;align-items:end}.line>.w,.line>.h{grid-column:auto}}
 .stick{position:sticky;bottom:10px;background:#fff;border:1px solid var(--line);border-radius:28px;padding:10px 18px 10px 10px;margin-top:16px;z-index:3;box-shadow:0 14px 34px -14px #0f3d3280}
 dialog{border:0;border-radius:28px;padding:24px;max-width:min(470px,92vw);width:100%;background:#fff;color:var(--ink);box-shadow:0 30px 80px #06201a88}dialog::backdrop{background:#0a2c2599}dialog form{display:grid;gap:14px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--night);color:#fff;padding:12px 22px;border-radius:24px;z-index:9;width:max-content;max-width:90vw;box-shadow:0 14px 30px -10px #06201a}#toast:empty{display:none}
+#toast{pointer-events:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--night);color:#fff;padding:12px 22px;border-radius:24px;z-index:9;width:max-content;max-width:90vw;box-shadow:0 14px 30px -10px #06201a}body:has(.stick) #toast{bottom:96px}#toast:empty{display:none}
 .load{padding:48px 0;text-align:center}
 main>section:has(>.sheet){padding:6px!important}main>section:has(>.sheet)>p{padding:0 16px 12px}main>section:has(>.sheet)>.sheet{border:0;border-radius:22px}
 /* Сегодня */
@@ -98,6 +98,8 @@ main>section:has(>.sheet){padding:6px!important}main>section:has(>.sheet)>p{padd
 /* лист остаётся на виду, пока строки вписывают вручную */
 .scan{position:sticky;top:76px;z-index:2;max-height:44vh;overflow:auto}.scan img{width:max(100%,860px)!important;max-width:none}details summary{cursor:pointer}@media(max-width:700px){.scan{max-height:36vh}}
 @media(max-width:600px){.cnt th:nth-child(2),.cnt td:nth-child(2),.cnt th:last-child,.cnt td:last-child{display:none}.cnt input{width:84px!important}}
+/* поле, к которому перешли, не прячется под меню и нижней полосой; закрытые поля не похожи на обычные */
+html{scroll-padding:76px 0 24px}html:has(.stick){scroll-padding-bottom:110px}@media(max-width:600px){html:has(.stick){scroll-padding-bottom:160px}body:has(.stick) #toast{bottom:150px}}.sheet{scroll-padding-left:140px}button.no{opacity:.5;box-shadow:none}input[readonly]{background:var(--soft);border-color:transparent;cursor:pointer}
 /* печать: на бумагу идёт только бланк, каждый лист вписан в А4 поперёк */
 #print{display:none}#print.m{display:block;visibility:hidden;position:fixed;left:0;top:0;z-index:-1}
 #print .pg{position:relative;box-sizing:border-box;width:297mm;height:209.5mm;padding:8mm;overflow:hidden;background:#fff;break-after:page}#print .pg:last-child{break-after:auto}
