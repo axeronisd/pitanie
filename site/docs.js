@@ -7,11 +7,14 @@
   const ROWS = { b: 4, l: 5, t: 3 }, MEAL = { b: 'Завтрак', l: 'обед', t: 'Вечерний чай' };
   // Печатные строки накопительной ведомости
   const VED = [['muka', 'Мука'], ['moloko', 'Молоко'], ['yaico', 'Яйцо'], ['govyadina', 'Мясо'], ['sahar', 'Сахар песок'], ['ris', 'Рис'], ['grechka', 'Гречка'], ['vermishel', 'Вермищель'], ['kitlap', 'Китлап'], ['chechevica', 'Чечевица'], ['perlovka', 'Перловка'], ['manka', 'Крупа манная'], ['suhofr', 'Сухофрукты'], ['rmaslo', 'Рафинированное'], ['slmaslo', 'Сливочное масло'], ['chai', 'Чай черный'], ['sol', 'Соль'], ['kisel', 'Кисель фруктовый'], ['kartofel', 'Картошка'], ['vanilin', 'Ванилин'], ['fasol', 'фасоль']], VEDN = 23;
+  // Печатные строки месячного акта списания с отчётом
+  const ACT = [['sahar', 'Сахар'], ['ris', 'Рис'], ['vermishel', 'Вермишель'], ['kitlap', 'Китлап'], ['makarony', 'Рожки'], ['muka', 'Мука'], ['testo', 'Сл тесто'], ['banan', 'Аксы б.б (банан)'], ['rmaslo', 'Раф масло'], ['yaico', 'Яйцо'], ['chai', 'Черный чай'], ['sol', 'Соль'], ['drozhzhi', 'Дрожжи'], ['govyadina', 'Мясо'], ['suhofr', 'Сух. Фрукт'], ['perlovka', 'Перловка'], ['chechevica', 'Чечевица'], ['psheno', 'Пшено'], ['goroh', 'Горох'], ['manka', 'Крупа ман'], ['grechka', 'Гречка'], ['fasol', 'Фасоль'], ['kartofel', 'Картошка'], ['morkov', 'Марковь'], ['luk', 'Лук'], ['svekla', 'Свекла']];
   const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
   const KG = ['Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума'], KGM = { b: ['Эртең мененки', 'тамак'], l: ['Түшкү', 'тамак'], t: ['Түштөн', 'кийинки чай'] };
   const TIMES = { b: '09:00-09:30', l: '12:00-12:30', t: '15:00-15:30' };
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  const head = (S, k) => S.settings[k] || { reqName: S.settings.name && S.settings.name + ' ', vedName: S.settings.nameKg || S.settings.name, menuHead: S.settings.nameKg || S.settings.name }[k] || '';
+  const quoted = S => { const a = [S.settings.nameKg, S.settings.vedName, S.settings.name].map(x => /[“«"„]([^”»"“]+)[”»"“]/.exec(x || '')).find(Boolean); return a ? a[1].trim() : S.settings.name; };
+  const head = (S, k) => S.settings[k] || { actName: quoted(S), reqName: S.settings.name && S.settings.name + ' ', vedName: S.settings.nameKg || S.settings.name, menuHead: S.settings.nameKg || S.settings.name }[k] || '';
   const portion = s => { const m = /^([\d.,/ ]+)\s*([^\d]*)$/.exec(s || ''); return !s ? '' : m ? m[1].trim().split('/').map(x => `(${x.trim()}${m[2].trim()})`).join(' ') : `(${s})`; };
   const live = D => D.status === 'draft' || !!D.over;
 
@@ -38,6 +41,16 @@
     return { ym, days, rows, cols: Math.max(VEDN, days.length), all: C.rnd(rows.reduce((a, r) => a + (r.sum || 0), 0), 2), month: MON[+ym.slice(5, 7) - 1], year: ym.slice(0, 4) };
   }
 
+  // Акт списания с отчётом: остаток, приход, расход, остаток. Приход — точно по накладным, остальное — к-во × цена
+  function act(ym, S, extra = [], today) {
+    const from = ym + '-01', end = C.monthEnd(ym), L = C.ledger(S, from, end), hide = C.unknown(S, ym), fixed = ACT.map(x => x[0]), moved = p => L[p].open || L[p].in || L[p].out || L[p].adj || L[p].end;
+    const more = Object.keys(S.products).filter(p => !fixed.includes(p) && (moved(p) || extra.includes(p))).sort((a, b) => S.products[a].o - S.products[b].o);
+    const part = (q, price, sum) => q ? { q, price: C.rnd(price, 2), sum: C.rnd(sum == null ? q * C.rnd(price, 2) : sum, 2) } : null;
+    const rows = [...ACT.filter(([p]) => S.products[p]), ...more.map(p => [p, S.products[p].n])].map(([p, label]) => { const x = L[p], no = hide.has(p); return { p, label, adj: x.adj, o: part(x.open, x.openP || x.price), i: part(x.in, x.inSum / x.in, x.inSum), e: no ? null : part(x.out, x.outSum / x.out), z: no ? null : part(x.end, x.price), no }; });
+    const sum = k => C.rnd(rows.reduce((a, r) => a + (r[k] ? r[k].sum : 0), 0), 2);
+    return { ym, rows, from, till: today && today < end && today >= from ? today : end, month: MON[+ym.slice(5, 7) - 1], year: ym.slice(0, 4), all: { o: sum('o'), i: sum('i'), e: sum('e'), z: sum('z') }, any: rows.some(r => r.o || r.i || r.e), adj: rows.filter(r => r.adj && !r.no).map(r => `${S.products[r.p].n.toLowerCase()} ${r.adj > 0 ? '+' : '−'}${C.num(Math.abs(r.adj))} ${S.products[r.p].u}`) };
+  }
+
   function menu(mon, S) {
     const days = [0, 1, 2, 3, 4].map(i => { const date = C.plus(mon, i); return { date, title: `${KG[i]}  ${C.ru(date).slice(0, 5)}`, day: S.days[date] }; });
     return { mon, days, rows: ['b', 'l', 't'].map(m => ({ m, title: KGM[m], time: (S.settings.times || {})[m] || TIMES[m], cells: days.map(x => ((((x.day || {}).meals) || {})[m] || []).map(id => { const z = S.dishes[id] || { n: id }; return { id, name: z.kg || z.n, out: portion(z.out) }; })) })) };
@@ -58,12 +71,20 @@
         ${row('Итого на одного человека', 'one', p => val(F.one[p], F.one[p] < 0.001 ? 4 : 3))}${row('Итого к выдаче', 'sum', p => val(t[p]), p => o.short && o.short(p))}${row('Цена', 'price', p => val(F.price[p], 2))}${row('На сумму', 'money', p => val(F.sum[p], 2))}
         </tbody></table><div class="pf"><span>выдал:</span><span>принял:</span></div></div></div>`;
     },
+    act(A, S) {
+      const s = S.settings, who = k => `<span data-c="h|${k}" tabindex="-1">${esc(s[k]) || '<b class="ln">&nbsp;</b>'}</span>`, name = `<span data-c="h|actName" tabindex="-1">«${esc(head(S, 'actName'))}»</span>`, G = ['o', 'i', 'e', 'z'];
+      return `<div class="sheet"><div class="paper act"><h3>Акт списания продуктов питания д/с ${name}</h3><p class="sub">Мы нижеподписавщиеся комиссия в составе: представитель профкомитета ${who('actUnion')}, медсестра ${who('nurse')} и повар ${who('cook')} председатель родительского комитета ${who('actParents')} составили настоящий акт, в том, что действительно были списаны нижеследующие продукты питания из бюджетных/внебюджетных средств за<b class="ln v">${A.month}</b>${A.year} г.</p>
+        <h4>Отчет</h4><p class="sub2">${name}&nbsp; д/с<b class="ln">&nbsp;</b>за<b class="ln v w">${A.month}</b>${A.year} г.</p>
+        <table><colgroup><col class="c0"><col class="c1">${G.map(() => '<col class="c2"><col class="c3"><col class="c4">').join('')}</colgroup><thead><tr><th rowspan="2">№</th><th rowspan="2" class="nm">наименование продуктов</th><th colspan="3">Остаток на <span class="v">${C.ru(A.from).slice(0, 5)}</span></th><th colspan="3">Приход</th><th colspan="3">Расход</th><th colspan="3">Остаток на <span class="v">${C.ru(A.till).slice(0, 5)}</span></th></tr><tr>${G.map(() => '<th>к-во</th><th>цена</th><th>сумма</th>').join('')}</tr></thead><tbody>
+        ${A.rows.map((r, i) => `<tr><th>${i + 1}</th><th class="nm" scope="row" data-c="p|${esc(r.p)}" tabindex="-1">${esc(r.label)}</th>${G.map(g => { const x = r[g] || {}; return td(`a${g}|${r.p}`, 'v' + (x.q < 0 ? ' err' : ''), val(x.q)) + td(`ap|${r.p}|${g}`, 'v', val(x.price, 2)) + td(`as|${r.p}|${g}`, 'v', val(x.sum, 2)); }).join('')}</tr>`).join('')}
+        <tr class="new"><th>${A.rows.length + 1}</th><th class="nm" data-c="vadd" tabindex="-1" aria-label="Добавить продукт"></th>${Array(12).fill('<td></td>').join('')}</tr></tbody></table>${A.adj.length ? `<p class="adj">По пересчёту склада: ${esc(A.adj.join(', '))}.</p>` : ''}</div></div>`;
+    },
     ved(V, S) {
       const pad = Array(V.cols - V.days.length).fill(0);
       return `<div class="sheet"><div class="paper ved"><h3>Накопительная&nbsp; ведомость</h3><p class="sub"><span data-c="h|vedName" tabindex="-1">${esc(head(S, 'vedName'))}</span> &emsp;&emsp;“<b class="ln">&nbsp;</b>”<b class="ln v w">${V.month}</b>${V.year}-ж.</p>
         <table><colgroup><col class="c0"><col class="c1">${Array(V.cols).fill('<col>').join('')}<col class="c2"><col class="c2"><col class="c3"></colgroup><thead><tr><th>№</th><th class="nm">Наименнование продуктов</th>${V.days.map(d => `<th class="v dd" data-c="day|${d.date}" tabindex="-1">${+d.date.slice(8)}</th>`).join('')}${pad.map(() => '<th data-c="vno" tabindex="-1"></th>').join('')}<th>к-во</th><th>цена</th><th>сумма</th></tr></thead><tbody>
-        ${V.rows.map((r, i) => `<tr><th>${i + 1}</th><th class="nm l" scope="row">${esc(r.label)}</th>${V.days.map(d => td(`v|${d.date}|${r.p}`, 'v', val((d.issue || {})[r.p]))).join('')}${pad.map(() => td('vno', '', '')).join('')}${td(`vq|${r.p}`, 'v', val(r.out) || '')}${td(`vp|${r.p}`, 'v', val(r.price, 2))}${td(`vs|${r.p}`, 'v', val(r.sum, 2))}</tr>`).join('')}
-        <tr><th>${V.rows.length + 1}</th><th class="nm l" data-c="vadd" tabindex="-1" aria-label="Добавить продукт"></th>${Array(V.cols + 3).fill('<td></td>').join('')}</tr></tbody></table></div></div>`;
+        ${V.rows.map((r, i) => `<tr><th>${i + 1}</th><th class="nm l" scope="row" data-c="p|${esc(r.p)}" tabindex="-1">${esc(r.label)}</th>${V.days.map(d => td(`v|${d.date}|${r.p}`, 'v', val((d.issue || {})[r.p]))).join('')}${pad.map(() => td('vno', '', '')).join('')}${td(`vq|${r.p}`, 'v', val(r.out) || '')}${td(`vp|${r.p}`, 'v', val(r.price, 2))}${td(`vs|${r.p}`, 'v', val(r.sum, 2))}</tr>`).join('')}
+        <tr class="new"><th>${V.rows.length + 1}</th><th class="nm l" data-c="vadd" tabindex="-1" aria-label="Добавить продукт"></th>${Array(V.cols + 3).fill('<td></td>').join('')}</tr></tbody></table></div></div>`;
     },
     menu(M, S) {
       const s = S.settings;
@@ -73,5 +94,5 @@
         <div class="sg"><p>Медайым <span data-c="h|nurse" tabindex="-1">${esc(s.nurse) || '&emsp;&emsp;&emsp;'}</span></p><p>Башкы ашпозчу <span data-c="h|cook" tabindex="-1">${esc(s.cook) || '&emsp;&emsp;&emsp;'}</span></p></div></div></div>`;
     }
   };
-  root.Docs = { req, ved, menu, html, head, portion, live, MON, TIMES, MEAL };
+  root.Docs = { req, ved, act, menu, html, head, portion, live, MON, TIMES, MEAL };
 })(typeof self !== 'undefined' ? self : globalThis);

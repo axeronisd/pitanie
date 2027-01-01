@@ -61,6 +61,24 @@
     note(ws, r + 1, n, V.days.some(d => d.status === 'paper'));
   }
 
+  // Акт списания с отчётом: вдоль листа, графы как на бланке сада
+  function report(wb, ym, S, today) {
+    const A = D.act(ym, S, [], today), s = S.settings, n = 14, ws = sheet(wb, 'Акт списания', false, [4.5, 17, ...['', '', '', ''].flatMap(() => [7.5, 6.8, 9.5])]), nm = `«${D.head(S, 'actName')}»`, who = k => [s[k] || gap('', 16), s[k] ? {} : { u: 1 }]; let r = 1;
+    wide(ws, r++, n, `Акт списания продуктов питания д/с ${nm}`, { b: 1, size: 13, h: 'center' });
+    ws.mergeCells(r, 1, r, n); put(ws, r, 1, rich([['Мы нижеподписавщиеся комиссия в составе: представитель профкомитета '], who('actUnion'), [', медсестра '], who('nurse'), [' и повар '], who('cook'), [' председатель родительского комитета '], who('actParents'), [' составили настоящий акт, в том, что действительно были списаны нижеследующие продукты питания из бюджетных/внебюджетных средств за'], [gap(A.month, 12), { u: 1, v: 1 }], [`${A.year} г.`]], 10.5), { h: 'center' }); ws.getRow(r++).height = 44;
+    wide(ws, r++, n, 'Отчет', { b: 1, size: 13, h: 'center' }); wide(ws, r++, n, rich([[`${nm}  д/с`], [gap('', 10), { u: 1 }], ['за'], [gap(A.month, 16), { u: 1, v: 1 }], [`${A.year} г.`]], 12), { h: 'center' }); r++;
+    const t = { b: 1, h: 'center', box: true, size: 10.5 }; ws.mergeCells(r, 1, r + 1, 1); put(ws, r, 1, '№', t); ws.mergeCells(r, 2, r + 1, 2); put(ws, r, 2, 'наименование продуктов', t);
+    [`Остаток на ${C.ru(A.from).slice(0, 5)}`, 'Приход', 'Расход', `Остаток на ${C.ru(A.till).slice(0, 5)}`].forEach((x, i) => { ws.mergeCells(r, 3 + i * 3, r, 5 + i * 3); put(ws, r, 3 + i * 3, x, t); ['к-во', 'цена', 'сумма'].forEach((y, j) => put(ws, r + 1, 3 + i * 3 + j, y, t)); }); for (const c of [1, 2]) ws.getCell(r + 1, c).border = box; r += 2; const top = r;
+    A.rows.forEach((x, i) => {
+      put(ws, r, 1, i + 1, t); put(ws, r, 2, x.label, t); const o = { h: 'center', box: true, size: 10 };
+      ['o', 'i', 'e', 'z'].forEach((g, j) => { const c = 3 + j * 3, v = x[g], q = ws.getColumn(c).letter + r, p = ws.getColumn(c + 1).letter + r;
+        ink(put(ws, r, c, !v ? null : g === 'z' ? { formula: `ROUND(C${r}+F${r}-I${r}${x.adj ? (x.adj > 0 ? '+' : '') + x.adj : ''},3)`, result: v.q } : v.q, o)); ink(put(ws, r, c + 1, v ? v.price : null, o)); ink(put(ws, r, c + 2, !v ? null : g === 'i' ? v.sum : { formula: `ROUND(${q}*${p},2)`, result: v.sum }, o)); });
+      ws.getRow(r++).height = 17;
+    });
+    if (A.adj.length) { r++; ws.mergeCells(r, 1, r, n); put(ws, r, 1, `По пересчёту склада: ${A.adj.join(', ')}.`, { size: 10 }); ws.getRow(r++).height = 15 * Math.ceil(A.adj.join(', ').length / 95 + .3); }
+    ws.pageSetup.printTitlesRow = `${top - 2}:${top - 1}`; note(ws, r + 1, n, Object.values(S.days).some(d => C.inMonth(d.date, ym) && d.status === 'paper'));
+  }
+
   function stock(wb, ym, S) {
     const L = C.ledger(S, ym + '-01', C.monthEnd(ym)), un = C.unknown(S, ym), ps = Object.keys(S.products).filter(p => L[p].open || L[p].in || L[p].out || L[p].adj).sort((a, b) => S.products[a].o - S.products[b].o);
     const ws = sheet(wb, 'Движение продуктов', true, [4, 26, 6, 11, 11, 11, 13, 11, 12, 30]); let r = 1;
@@ -111,7 +129,7 @@
       const a = Object.values(S.dishes).filter(x => !x.off && (x.kind || 'main') === k).sort((x, y) => x.n.localeCompare(y.n, 'ru')); if (!a.length) continue;
       const tall = d => Math.max(d.items.length * 15, Math.ceil(String(d.src || '').length / 42) * 13 + 2 * d.items.length), next = h => { if (pt + h > PAGE) { ws.getRow(r - 1).addPageBreak(); pt = 30; } pt += h; };
       next(15 + tall(a[0])); pt -= tall(a[0]); ws.mergeCells(r, 1, r, 6); put(ws, r++, 1, t, { b: 1, box: true });
-      for (const d of a) { next(tall(d)); const from = r; for (const i of d.items) { const pr = S.products[i.p], pc = C.piece(pr.u), u = pc ? pr.u : pr.u === 'л' ? 'мл' : 'г'; line(ws, r++, [d.n, d.out, pr.n + (i.e ? ' *' : ''), i.s == null ? '' : `${C.num(i.s)}${i.y != null && i.y !== i.s ? '/' + C.num(i.y) : ''} ${u}`, i.s == null ? '' : `${C.num(pc ? i.s * 100 : i.s / 10)} ${pr.u}`, d.src], { size: 10 }); }
+      for (const d of a) { next(tall(d)); const from = r; for (const i of d.items) { const pr = S.products[i.p], u = C.nu(pr); line(ws, r++, [d.n, d.out, pr.n + (i.e ? ' *' : ''), i.s == null ? '' : `${C.num(i.s)}${i.y != null && i.y !== i.s ? '/' + C.num(i.y) : ''} ${u}`, i.s == null ? '' : `${C.num(i.s * 100 / C.per(pr))} ${pr.u}`, d.src], { size: 10 }); }
         if (r - from > 1) for (const c of [1, 2, 6]) ws.mergeCells(from, c, r - 1, c); const need = Math.ceil(String(d.src || '').length / 42) * 13; if (need > (r - from) * 15) for (let q = from; q < r; q++) ws.getRow(q).height = need / (r - from) + 2; else for (let q = from; q < r; q++) ws.getRow(q).height = 15; }
     }
     r++; wide(ws, r++, 6, '* Расчётная норма: в документах сада её не было, подобрана по расходу и закупке за ноябрь 2026 г.', { size: 9 }); r++; wide(ws, r++, 6, 'Медсестра ____________________        Старший повар ____________________');
@@ -128,10 +146,10 @@
   root.Excel = {
     day: (d, S) => make(wb => request(wb, d, S)),
     week: (mon, S) => make(wb => menu(wb, mon, S)),
-    month: (ym, S) => make(wb => { month(wb, ym, S); stock(wb, ym, S); }),
+    month: (ym, S, today) => make(wb => { report(wb, ym, S, today); month(wb, ym, S); stock(wb, ym, S); }),
     act: (c, S) => make(wb => act(wb, c, S)), cards: S => make(wb => cards(wb, S)),
     pack: (ym, S, today) => make(wb => {
-      notes(wb, ym, S, today); month(wb, ym, S); stock(wb, ym, S);
+      notes(wb, ym, S, today); report(wb, ym, S, today); month(wb, ym, S); stock(wb, ym, S);
       Object.values(S.invoices).filter(i => C.inMonth(i.date, ym)).sort((a, b) => a.date < b.date ? -1 : 1).forEach((i, k) => invoice(wb, i, S, k + 1));
       for (let m = C.monday(ym + '-01'); m <= C.monthEnd(ym); m = C.plus(m, 7)) menu(wb, m, S);
       Object.values(S.days).filter(d => C.inMonth(d.date, ym) && d.status !== 'draft' && d.lines).sort((a, b) => a.date < b.date ? -1 : 1).forEach(d => request(wb, d, S));

@@ -35,7 +35,7 @@ label.c{display:flex;gap:10px;align-items:center;min-height:44px}
 table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;font-weight:600;font-size:14px;color:var(--mut);vertical-align:bottom}th,td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th.n{text-align:right}
 td small{display:block;color:var(--mut);font-size:13px;line-height:1.35}tr.bad td{background:var(--redbg)}tfoot td{font-weight:600;border-bottom:0}
 .scroll{overflow-x:auto}.scroll .name{position:sticky;left:0;background:#fff;min-width:130px}
-.week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.week.two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}.chips button{min-height:44px;padding:0 14px;font-weight:400}td button.txt,label.f button.txt{justify-self:start;padding-left:0}.week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .week button{display:grid;gap:0;justify-items:center;padding:7px 2px;line-height:1.25;border-radius:18px;background:var(--soft);border-color:transparent}.week button small{font-size:13px;color:inherit;opacity:.85;font-weight:400}
 .week [aria-pressed=true]{background:var(--deep);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{display:inline-flex;align-items:center;background:var(--soft);border-radius:99px;padding:2px 2px 2px 16px;min-height:42px}.chip.ro{padding-right:16px}
@@ -89,6 +89,8 @@ main>section:has(>.sheet){padding:6px!important}main>section:has(>.sheet)>p{padd
 .ved h3,.menu h3{text-align:center;font-size:18px;font-family:inherit;font-weight:700}.ved .sub{text-align:center;margin:6px 0 14px;font-size:16px}
 .ved .c0{width:34px}.ved .c1{width:150px}.ved .c2{width:58px}.ved .c3{width:70px}.ved thead th{height:46px}.ved td,.ved th{height:30px}.ved thead .v{font-size:15px}.ved .l{white-space:nowrap}
 .ved tbody td:nth-last-child(-n+3){font-size:14px;font-weight:600}
+.act{min-width:860px}.act h3{text-align:center;font:inherit;font-weight:700;font-size:18px}.act .sub{text-align:center;font-size:14.5px;line-height:1.35;margin:2px auto 6px;max-width:900px}.act h4{text-align:center;font:inherit;font-weight:700;font-size:18px;margin:0}.act .sub2{text-align:center;font-size:16px;margin:2px 0 14px}.act .sub .ln{min-width:60px}.act .ln.w{min-width:120px}
+.act .c0{width:5%}.act .c1{width:16%}.act .c2{width:6.2%}.act .c3{width:5.6%}.act .c4{width:7.95%}.act thead th{height:30px;font-size:14.5px}.act thead .v{font-size:13.5px}.act td,.act tbody th{height:30px}.act .nm{text-align:center;line-height:1.1}.act td.v{font-size:13.5px}.act .adj{margin-top:10px;font-size:14px;font-weight:400}
 .menu .ap{width:330px;margin-left:auto;text-align:center;font-size:16px}.menu h3{margin:14px 0 12px;font-size:19px}.menu{min-width:980px}
 .menu .c0{width:92px}.menu thead th{font-size:16px;height:44px;white-space:pre}.menu .paper td,.menu td{font-size:15.5px;font-weight:400;font-style:italic;padding:8px 6px;line-height:1.35;height:130px}.menu td b{font-weight:700}
 .menu .up3 span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:15px;line-height:1.2;text-align:center;display:inline-block}.menu .nm{text-align:center}
@@ -102,7 +104,7 @@ main>section:has(>.sheet){padding:6px!important}main>section:has(>.sheet)>p{padd
 html{scroll-padding:76px 0 24px}html:has(.stick){scroll-padding-bottom:110px}@media(max-width:600px){html:has(.stick){scroll-padding-bottom:160px}body:has(.stick) #toast{bottom:150px}}.sheet{scroll-padding-left:140px}button.no{opacity:.5;box-shadow:none}input[readonly]{background:var(--soft);border-color:transparent;cursor:pointer}
 /* печать: на бумагу идёт только бланк, каждый лист вписан в А4 поперёк */
 #print{display:none}#print.m{display:block;visibility:hidden;position:fixed;left:0;top:0;z-index:-1}
-#print .pg{position:relative;box-sizing:border-box;width:297mm;height:209.5mm;padding:8mm;overflow:hidden;background:#fff;break-after:page}#print .pg:last-child{break-after:auto}
+#print .pg{position:relative;box-sizing:border-box;width:297mm;height:209.5mm;padding:8mm;overflow:hidden;background:#fff;break-after:page}#print .pg.up{width:210mm;height:296.5mm}#print .pg:last-child{break-after:auto}
 #print .paper{min-width:0;padding:0}#print .paper *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#print .nm{position:static}
 #print td.x{background:none}#print td.x svg{position:absolute;inset:0;width:100%;height:100%}#print td.x path{stroke:#555;stroke-width:1;vector-effect:non-scaling-stroke;fill:none}
 #print .dr{position:absolute;left:0;right:0;top:3mm;text-align:center;color:#a51f10;font:700 13px/1 "Golos Text",system-ui,sans-serif;letter-spacing:.2em}

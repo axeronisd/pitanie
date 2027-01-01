@@ -1,13 +1,13 @@
-// Печать без скачивания: бланк раскладывается на листы А4 поперёк. Длинная ведомость делится на две стороны, как бумажная.
+// Печать без скачивания: бланк раскладывается на листы А4: поперёк, а месячный акт — вдоль, как на бумаге. Длинная ведомость делится на две стороны, как бумажная.
 (function (root) {
-  const W = 1060, H = 728, box = () => document.getElementById('print'); // поле листа 281 × 193 мм в точках экрана
+  const LONG = 1060, SHORT = 728, box = () => document.getElementById('print'); // поле листа 281 × 193 мм в точках экрана
   const name = document.title; // к нему возвращаемся после печати, даже если бланков было несколько подряд
   let asked = false;
 
   // Один лист: убираем подсказки экрана и подбираем масштаб, при котором бланк занимает лист целиком
   function page(html, draft, keep) {
     const g = document.createElement('div'); g.className = 'pg'; g.innerHTML = html;
-    const p = g.querySelector('.paper'); g.replaceChildren(p);
+    const p = g.querySelector('.paper'), up = p.classList.contains('act'), W = up ? SHORT : LONG, H = up ? LONG : SHORT; g.replaceChildren(p); if (up) g.className = 'pg up'; p.querySelectorAll('tr.new').forEach(x => x.remove());
     p.querySelectorAll('.add, span.err').forEach(x => x.replaceWith(''));
     p.querySelectorAll('.err').forEach(x => x.classList.remove('err'));
     p.querySelectorAll('td.x').forEach(x => x.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 10 10" preserveAspectRatio="none"><path d="M0 10L10 0"/></svg>')); // линия вместо фона: фон принтеры теряют
@@ -21,9 +21,9 @@
   }
   function lay(html, draft) {
     const x = box(); x.replaceChildren(); if (!html) return;
-    const clean = () => { x.innerHTML = '<style>@page{size:A4 landscape;margin:0}</style>'; };
+    const clean = () => { x.innerHTML = `<style>@page{size:A4 ${/class="paper act"/.test(html) ? 'portrait' : 'landscape'};margin:0}</style>`; };
     x.className = 'm'; clean();
-    if (page(html, draft) < 0.7 && x.querySelector('.ved')) { clean(); page(html, draft, (i, n) => i < Math.ceil(n / 2)); page(html, draft, (i, n) => i >= Math.ceil(n / 2)); }
+    if (page(html, draft) < 0.7 && x.querySelector('.ved,.act')) { clean(); page(html, draft, (i, n) => i < Math.ceil(n / 2)); page(html, draft, (i, n) => i >= Math.ceil(n / 2)); }
     x.className = '';
   }
   async function print(html, title, draft) {

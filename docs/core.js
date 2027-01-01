@@ -9,7 +9,10 @@
   const plus = (s, n) => { const d = at(s); d.setDate(d.getDate() + n); return iso(d); };
   const isWork = s => { const w = at(s).getDay(); return w > 0 && w < 6; };
   const monday = s => { const w = at(s).getDay(); return plus(s, w ? 1 - w : -6); };
-  const piece = u => !/^(кг|л)$/.test(u);
+  // Единица учёта и единица нормы. Кг и л раскладываются граммами и миллилитрами, пачка — граммами, если известен её вес, штука — штуками
+  const piece = u => !/^(кг|л)$/.test(u), whole = u => /^(шт|пуч\.|бул\.)$/.test(u), per = x => !piece(x.u) ? 1000 : +x.g > 0 ? +x.g : 1;
+  const nu = x => x.u === 'л' || (piece(x.u) && x.g > 0 && x.gu === 'мл') ? 'мл' : x.u === 'кг' || x.g > 0 ? 'г' : x.u;
+  const amount = (x, v) => whole(x.u) ? Math.ceil(v / per(x) - 1e-9) : v && Math.max(0.01, rnd(v / per(x), 2));
 
   // Строки требования: блюдо × продукт. q === null, если в техкарте нет нормы.
   function build(day, S) {
@@ -25,9 +28,9 @@
         let q = null;
         if (it.s != null) {
           q = it.s * big + y * small;
-          q = piece(pr.u) ? Math.ceil(q - 1e-9) : q && Math.max(0.01, rnd(q / 1000, 2));
+          q = amount(pr, q);
         }
-        out.push({ m, d, p: it.p, s: it.s, y, q, pc: it.s == null ? null : piece(pr.u) ? it.s : rnd(it.s / 1000, 6) });
+        out.push({ m, d, p: it.p, s: it.s, y, q, pc: it.s == null ? null : rnd(it.s / per(pr), 6) });
       }
     }
     return out;
@@ -47,7 +50,7 @@
     const ev = [], on = {}, L = {};
     for (const c of Object.values(S.counts)) if (!(opt.skip === c.date && sawDay(c, S.days[c.date]))) (on[c.date] = on[c.date] || []).push(c);
     const slot = (date, saw) => { const a = on[date] || [], i = a.findIndex(saw); return 3 * (i < 0 ? a.length : i); };
-    for (const id of Object.keys(S.products)) L[id] = { open: 0, in: 0, inSum: 0, out: 0, outSum: 0, adj: 0, adjSum: 0, end: 0, price: S.products[id].price || 0, neg: null, lots: [], since: '', moved: false, at: {} };
+    for (const id of Object.keys(S.products)) L[id] = { open: 0, in: 0, inSum: 0, out: 0, outSum: 0, adj: 0, adjSum: 0, end: 0, price: S.products[id].price || 0, neg: null, lots: [], since: '', moved: false, at: {}, openP: 0 };
     for (const a of Object.values(on)) { a.sort((x, y) => (x.at || '') < (y.at || '') ? -1 : 1);
       a.forEach((c, n) => { for (const [p, q] of Object.entries(c.items)) { const price = (c.prices || {})[p]; ev.push({ p, date: c.date, k: 2, o: 3 * n + 2, q, price, start: c.start }); } }); }
     for (const c of Object.values(S.counts)) if (c.start) for (const [p, v] of Object.entries(c.prices || {})) if (L[p] && !L[p].price) L[p].price = v; // цена начального остатка известна с первого дня
@@ -65,7 +68,7 @@
       if (e.k === 0) {
         if (e.price) x.price = x.end > 0 && x.price ? (x.end * x.price + e.q * e.price) / (x.end + e.q) : e.price;
         x.end = rnd(x.end + e.q); x.lots.push({ date: e.date, q: e.q });
-        if (inside) { x.in = rnd(x.in + e.q); x.inSum += e.q * e.price; } else x.open = x.end;
+        if (inside) { x.in = rnd(x.in + e.q); x.inSum += e.q * e.price; } else { x.open = x.end; x.openP = x.price; }
         continue;
       }
       let q = e.k === 1 ? e.q : rnd(x.end - e.q);
@@ -78,10 +81,10 @@
       } else {
         x.neg = null; if (e.price && !x.price) x.price = e.price;
         // первый остаток — это начало учёта, а не излишек; в тот же день его можно поправить
-        if (inside && e.start && first) x.open = rnd(x.open - q); else if (inside) { x.adj = rnd(x.adj - q); x.adjSum -= q * x.price; }
+        if (inside && e.start && first) { x.open = rnd(x.open - q); x.openP = x.p0 || x.price; } else if (inside) { x.adj = rnd(x.adj - q); x.adjSum -= q * x.price; }
         if (q < 0) { x.lots.push({ date: e.date, q: -q }); q = 0; }
       }
-      if (!inside) x.open = x.end;
+      if (!inside) { x.open = x.end; x.openP = x.price; }
       while (q > 0.0005 && x.lots.length) { const t = Math.min(q, x.lots[0].q); x.lots[0].q = rnd(x.lots[0].q - t); q = rnd(q - t); if (x.lots[0].q < 0.0005) x.lots.shift(); }
     }
     return L;
@@ -91,6 +94,8 @@
   const monthEnd = ym => iso(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0));
   const normUnit = u => { const s = (u || '').toLowerCase().trim().replace(/\.$/, ''); return /^(килограмм|кг|kg)/.test(s) ? 'кг' : /^(литр|л$|l$)/.test(s) ? 'л' : 'шт'; };
   const accUnit = u => piece(u) ? 'шт' : u;
+  // Накладная в килограммах, а учёт в пачках с известным весом: сколько пачек в одном килограмме
+  const inOne = (unit, x) => x && piece(x.u) && x.g > 0 && normUnit(unit) === (x.gu === 'мл' ? 'л' : 'кг') ? rnd(1000 / x.g, 6) : null;
 
   // Ошибки одной накладной
   function checkInvoice(i, S) {
@@ -108,7 +113,7 @@
       if (l.calc) add('warn', `${l.name}: ${l.calc === 'sum' ? 'суммы' : 'цены'} в документе нет, посчитана программой`);
     }
     if (i.total != null && Math.abs(t - i.total) > 0.5) add('bad', `сумма строк ${num(t, 2)}, а в итоге ${num(i.total, 2)}`);
-    const u = i.lines.filter(l => l.p && S.products[l.p] && !(l.k && l.k !== 1) && !l.okUnit && normUnit(l.unit) !== accUnit(S.products[l.p].u));
+    const u = i.lines.filter(l => l.p && S.products[l.p] && !(l.k && l.k !== 1) && !l.okUnit && inOne(l.unit, S.products[l.p]) !== 1 && normUnit(l.unit) !== accUnit(S.products[l.p].u));
     if (u.length) add('warn', 'единица не та: ' + u.map(l => `${l.name} — «${l.unit}», учёт в «${S.products[l.p].u}»`).join('; '));
     return r;
   }
@@ -160,7 +165,7 @@
     const nil = p => made.find(d => (d.issue || {})[p] && !L[p].at[d.date] && !(d.price || {})[p]), free = Object.keys(L).filter(p => !skip.has(p) && (nil(p) || (L[p].end > 0 && !L[p].price)));
     if (free.length) add('bad', 'Склад', `Нет цены, расход считается по 0 сом: ${free.slice(0, 5).map(nm).join(', ')}${free.length > 5 ? ` и ещё ${free.length - 5}` : ''}. Откройте требование, нажмите на графу «Цена» и впишите`, { v: 'den', date: (free.map(nil).find(Boolean) || {}).date || last0 });
     const last = made.length ? made[made.length - 1].date : null;
-    if (last) { const gap = []; const begin = [...Object.values(S.days).filter(d => d.status !== 'draft'), ...Object.values(S.counts)].map(d => d.date).sort()[0]; for (let x = from > begin ? from : begin; x <= (to < last ? to : last); x = plus(x, 1)) if (isWork(x) && !isHoliday(x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
+    if (last) { const gap = []; const begin = [...Object.values(S.days).filter(d => d.status !== 'draft'), ...Object.values(S.counts).filter(c => !c.start)].map(d => d.date).sort()[0]; for (let x = from > begin ? from : begin; x <= (to < last ? to : last); x = plus(x, 1)) if (isWork(x) && !isHoliday(x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
     for (const d of made) { const c = Object.entries(d.price || {}).filter(([p, v]) => v && L[p] && L[p].at[d.date] && Math.abs(rnd(v, 2) - rnd(L[p].at[d.date], 2)) > 0.005); if (c.length) add('warn', 'Меню-требования', `${ru(d.date).slice(0, 5)}: после выдачи внесли или исправили накладную, цена изменилась: ${c.slice(0, 4).map(([p, v]) => `${nm(p)} ${num(v, 2)} → ${num(L[p].at[d.date], 2)}`).join(', ')}${c.length > 4 ? ` и ещё ${c.length - 4}` : ''}. Нажмите «Исправить», сохраните и подшейте новый бланк`, { v: 'den', date: d.date }); }
     const uns = made.filter(d => !d.signed);
     if (uns.length) add('warn', 'Меню-требования', `Нет отметки, что подписанный бланк подшит: ${uns.length} из ${made.length}`, { v: 'den', date: uns[0].date });
@@ -191,7 +196,7 @@
   // На сколько детей хватит склада для блюда
   function portions(dish, have, S) {
     let min = Infinity, who = null;
-    for (const it of dish.items) if (it.s) { const n = Math.max(0, have[it.p] || 0) * (piece(S.products[it.p].u) ? 1 : 1000) / it.s; if (n < min) { min = n; who = it.p; } }
+    for (const it of dish.items) if (it.s) { const n = Math.max(0, have[it.p] || 0) * per(S.products[it.p]) / it.s; if (n < min) { min = n; who = it.p; } }
     return { n: min === Infinity ? null : Math.floor(min + 1e-6), who };
   }
 
@@ -216,12 +221,12 @@
       const D = base(date), k = D.kids || {}, n = (+k.s || 0) + (+k.y || 0) + (+D.staff || 0), L = ledger(T, null, date, { skip: date, drafts: true }), have = Object.fromEntries(Object.entries(L).map(([p, x]) => [p, x.end]));
       const hist = Object.values(T.days).filter(d => d.date !== date && ids(d).length), used = {}, near = {}; for (const d of hist) for (const id of new Set(ids(d))) { used[id] = (used[id] || 0) + 1; const g = Math.abs(days(d.date) - days(date)); if (!(near[id] <= g)) near[id] = g; }
       const gap = id => Math.min(near[id] == null ? 21 : near[id], 21), kind = (c, m) => all.filter(([, x]) => x.kind === c && (x.meal === m || x.meal === 'any')), on = { b: [], l: [], t: [] }, today = [], ok = x => portions(x, have, S).n >= n;
-      const add = (m, id) => { if (!id) return; on[m].push(id); today.push(id); for (const i of S.dishes[id].items) have[i.p] -= i.s * n / (piece(S.products[i.p].u) ? 1 : 1000); };
+      const add = (m, id) => { if (!id) return; on[m].push(id); today.push(id); for (const i of S.dishes[id].items) have[i.p] -= i.s * n / per(S.products[i.p]); };
       const far = (c, m) => Math.min(21, ...kind(c, m).map(([id]) => gap(id)));
       const best = (c, m, test = () => true, extra) => { const r = kind(c, m).filter(([id, x]) => test(id, x) && !today.includes(id)).map(([id, x]) => {
         const q = portions(x, have, S).n, g = gap(id), big = core(x); let s = g;
         if (g < 5) s -= 50; if (g % 7 === 0 && near[id] != null) s += 3; if ((avoid[date] || []).includes(id)) s -= 30;
-        const buy = x.items.reduce((a, i) => { const need = i.s * n / (piece(S.products[i.p].u) ? 1 : 1000); return a + Math.max(0, need - Math.max(0, have[i.p])) * L[i.p].price; }, 0) / (n || 1);
+        const buy = x.items.reduce((a, i) => { const need = i.s * n / per(S.products[i.p]); return a + Math.max(0, need - Math.max(0, have[i.p])) * L[i.p].price; }, 0) / (n || 1);
         s += q < n ? -40 - 3 * buy : Math.min(6, Math.log2(q / (n || 1) + 0.01) * 2); // не хватает: берём то, что дешевле докупить
         if (big && today.some(t => { const b = core(S.dishes[t]); return b && b.p === big.p && b.p !== 'muka'; })) s -= 30;
         if (meat(x) >= 20 && hist.some(d => Math.abs(days(d.date) - days(date)) < 6 && ids(d).some(t => S.dishes[t] && meat(S.dishes[t]) >= 20))) s -= 40;
@@ -237,5 +242,5 @@
     return out;
   }
 
-  root.Core = { sawDay, sawInv, isHoliday, plan, MEALS, rnd, num, ru, iso, at, plus, isWork, monday, piece, build, total, ledger, checkInvoice, checkDay, audit, unknown, portions, order, monthEnd, normUnit, inMonth };
+  root.Core = { sawDay, sawInv, whole, per, nu, amount, inOne, isHoliday, plan, MEALS, rnd, num, ru, iso, at, plus, isWork, monday, piece, build, total, ledger, checkInvoice, checkDay, audit, unknown, portions, order, monthEnd, normUnit, inMonth };
 })(typeof self !== 'undefined' ? self : globalThis);
