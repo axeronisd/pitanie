@@ -11,10 +11,14 @@
   const ACT = [['sahar', 'Сахар'], ['ris', 'Рис'], ['vermishel', 'Вермишель'], ['kitlap', 'Китлап'], ['makarony', 'Рожки'], ['muka', 'Мука'], ['testo', 'Сл тесто'], ['banan', 'Аксы б.б (банан)'], ['rmaslo', 'Раф масло'], ['yaico', 'Яйцо'], ['chai', 'Черный чай'], ['sol', 'Соль'], ['drozhzhi', 'Дрожжи'], ['govyadina', 'Мясо'], ['suhofr', 'Сух. Фрукт'], ['perlovka', 'Перловка'], ['chechevica', 'Чечевица'], ['psheno', 'Пшено'], ['goroh', 'Горох'], ['manka', 'Крупа ман'], ['grechka', 'Гречка'], ['fasol', 'Фасоль'], ['kartofel', 'Картошка'], ['morkov', 'Марковь'], ['luk', 'Лук'], ['svekla', 'Свекла']];
   const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
   const KG = ['Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума'], KGM = { b: ['Эртең мененки', 'тамак'], l: ['Түшкү', 'тамак'], t: ['Түштөн', 'кийинки чай'] };
+  // Меню печатается на языке сада: слова бланка на кыргызском и на русском
+  const WORDS = { kg: { ok: 'Бекитемин', week: (a, b) => `Жумалык меню \u00a0 ${a} ж - ${b}-ж`, time: 'Убактысы', days: KG, meals: KGM, nurse: 'Медайым', cook: 'Башкы ашпозчу' }, ru: { ok: 'Утверждаю', week: (a, b) => `Меню на неделю \u00a0 ${a} – ${b}`, time: 'Время', days: ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница'], meals: { b: ['Завтрак'], l: ['Обед'], t: ['Вечерний', 'чай'] }, nurse: 'Медсестра', cook: 'Старший повар' } };
+  // Печатная строка бланка: продукт, который сад не использует, не занимает место; переименованный стоит под своим именем
+  const line = (S, used) => ([p]) => S.products[p] && (!S.products[p].off || used(p)), label0 = (S, p, t) => S.products[p].own ? S.products[p].n : t;
   const TIMES = { b: '09:00-09:30', l: '12:00-12:30', t: '15:00-15:30' };
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const quoted = S => { const a = [S.settings.nameKg, S.settings.vedName, S.settings.name].map(x => /[“«"„]([^”»"“]+)[”»"“]/.exec(x || '')).find(Boolean); return a ? a[1].trim() : S.settings.name; };
-  const head = (S, k) => S.settings[k] || { actName: quoted(S), reqName: S.settings.name && S.settings.name + ' ', vedName: S.settings.nameKg || S.settings.name, menuHead: S.settings.nameKg || S.settings.name }[k] || '';
+  const head = (S, k) => S.settings[k] || { actName: quoted(S), reqName: S.settings.name && S.settings.name + ' ', vedName: S.settings.nameKg || S.settings.name, menuHead: S.settings.menuLang === 'ru' ? `Директор ${S.settings.name || ''}` : S.settings.nameKg || S.settings.name }[k] || '';
   const portion = s => { const m = /^([\d.,/ ]+)\s*([^\d]*)$/.exec(s || ''); return !s ? '' : m ? m[1].trim().split('/').map(x => `(${x.trim()}${m[2].trim()})`).join(' ') : `(${s})`; };
   const live = D => D.status === 'draft' || !!D.over;
 
@@ -24,7 +28,7 @@
     const more = [...new Set([...lines.map(l => l.p), ...Object.keys(t), ...(D.cols || [])])].filter(p => !fixed.includes(p) && S.products[p]), by = D.cols || [];
     const rank = p => { const i = Object.keys(REQX).indexOf(p); return by.includes(p) ? 1e6 + by.indexOf(p) : i < 0 ? 1e3 + S.products[p].o : i; };
     more.sort((a, b) => rank(a) - rank(b));
-    const cols = [...REQ.filter(([p]) => S.products[p]).map(([p, label]) => ({ p, label, print: true })), ...more.map(p => ({ p, label: REQX[p] || S.products[p].n.toLowerCase() }))];
+    const cols = [...REQ.filter(line(S, p => t[p] || by.includes(p))).map(([p, x]) => ({ p, label: label0(S, p, x), print: true })), ...more.map(p => ({ p, label: label0(S, p, REQX[p] || S.products[p].n).toLowerCase() }))];
     while (cols.length < REQN) cols.push(null);
     const parts = ['b', 'l', 't'].map(m => { const ids = (D.meals || {})[m] || [], rows = [];
       for (let i = 0; i < Math.max(ROWS[m], ids.length); i++) rows.push({ id: ids[i], name: ids[i] ? (S.dishes[ids[i]] || { n: ids[i] }).n : '', cells: Object.fromEntries(lines.filter(l => l.m === m && l.d === ids[i]).map(l => [l.p, l])) });
@@ -37,7 +41,7 @@
   function ved(ym, S, extra = []) {
     const days = Object.values(S.days).filter(d => C.inMonth(d.date, ym) && d.status !== 'draft').sort((a, b) => a.date < b.date ? -1 : 1), L = C.ledger(S, ym + '-01', C.monthEnd(ym)), fixed = VED.map(x => x[0]);
     const more = Object.keys(S.products).filter(p => !fixed.includes(p) && (L[p].out || extra.includes(p))).sort((a, b) => S.products[a].o - S.products[b].o);
-    const rows = [...VED.filter(([p]) => S.products[p]), ...more.map(p => [p, S.products[p].n])].map(([p, label]) => { const out = L[p].out, price = out ? C.rnd(L[p].outSum / out, 2) : null; return { p, label, out, price, sum: out ? C.rnd(out * price, 2) : null }; });
+    const rows = [...VED.filter(line(S, p => L[p].out || extra.includes(p))), ...more.map(p => [p, S.products[p].n])].map(([p, x]) => { const label = label0(S, p, x), out = L[p].out, price = out ? C.rnd(L[p].outSum / out, 2) : null; return { p, label, out, price, sum: out ? C.rnd(out * price, 2) : null }; });
     return { ym, days, rows, cols: Math.max(VEDN, days.length), all: C.rnd(rows.reduce((a, r) => a + (r.sum || 0), 0), 2), month: MON[+ym.slice(5, 7) - 1], year: ym.slice(0, 4) };
   }
 
@@ -46,14 +50,14 @@
     const from = ym + '-01', end = C.monthEnd(ym), L = C.ledger(S, from, end), hide = C.unknown(S, ym), fixed = ACT.map(x => x[0]), moved = p => L[p].open || L[p].in || L[p].out || L[p].adj || L[p].end;
     const more = Object.keys(S.products).filter(p => !fixed.includes(p) && (moved(p) || extra.includes(p))).sort((a, b) => S.products[a].o - S.products[b].o);
     const part = (q, price, sum) => q ? { q, price: C.rnd(price, 2), sum: C.rnd(sum == null ? q * C.rnd(price, 2) : sum, 2) } : null;
-    const rows = [...ACT.filter(([p]) => S.products[p]), ...more.map(p => [p, S.products[p].n])].map(([p, label]) => { const x = L[p], no = hide.has(p); return { p, label, adj: x.adj, o: part(x.open, x.openP || x.price), i: part(x.in, x.inSum / x.in, x.inSum), e: no ? null : part(x.out, x.outSum / x.out), z: no ? null : part(x.end, x.price), no }; });
+    const rows = [...ACT.filter(line(S, p => moved(p) || extra.includes(p))), ...more.map(p => [p, S.products[p].n])].map(([p, t]) => { const label = label0(S, p, t), x = L[p], no = hide.has(p); return { p, label, adj: x.adj, o: part(x.open, x.openP || x.price), i: part(x.in, x.inSum / x.in, x.inSum), e: no ? null : part(x.out, x.outSum / x.out), z: no ? null : part(x.end, x.price), no }; });
     const sum = k => C.rnd(rows.reduce((a, r) => a + (r[k] ? r[k].sum : 0), 0), 2);
     return { ym, rows, from, till: today && today < end && today >= from ? today : end, month: MON[+ym.slice(5, 7) - 1], year: ym.slice(0, 4), all: { o: sum('o'), i: sum('i'), e: sum('e'), z: sum('z') }, any: rows.some(r => r.o || r.i || r.e), adj: rows.filter(r => r.adj && !r.no).map(r => `${S.products[r.p].n.toLowerCase()} ${r.adj > 0 ? '+' : '−'}${C.num(Math.abs(r.adj))} ${S.products[r.p].u}`) };
   }
 
   function menu(mon, S) {
-    const days = [0, 1, 2, 3, 4].map(i => { const date = C.plus(mon, i); return { date, title: `${KG[i]}  ${C.ru(date).slice(0, 5)}`, day: S.days[date] }; });
-    return { mon, days, rows: ['b', 'l', 't'].map(m => ({ m, title: KGM[m], time: (S.settings.times || {})[m] || TIMES[m], cells: days.map(x => ((((x.day || {}).meals) || {})[m] || []).map(id => { const z = S.dishes[id] || { n: id }; return { id, name: z.kg || z.n, out: portion(z.out) }; })) })) };
+    const lang = S.settings.menuLang === 'ru' ? 'ru' : 'kg', W = WORDS[lang], days = [0, 1, 2, 3, 4].map(i => { const date = C.plus(mon, i); return { date, title: `${W.days[i]}  ${C.ru(date).slice(0, 5)}`, day: S.days[date] }; });
+    return { mon, days, W, title: W.week(C.ru(mon), C.ru(C.plus(mon, 4))), rows: ['b', 'l', 't'].map(m => ({ m, title: W.meals[m], time: (S.settings.times || {})[m] || TIMES[m], cells: days.map(x => ((((x.day || {}).meals) || {})[m] || []).map(id => { const z = S.dishes[id] || { n: id }; return { id, name: lang === 'kg' && z.kg || z.n, out: portion(z.out) }; })) })) };
   }
 
   // ——— на экране
@@ -88,10 +92,10 @@
     },
     menu(M, S) {
       const s = S.settings;
-      return `<div class="sheet"><div class="paper menu"><div class="ap"><p>Бекитемин</p><p data-c="h|menuHead" tabindex="-1">${esc(head(S, 'menuHead'))}</p><p>___________<span data-c="h|director" tabindex="-1">${esc(s.director) || '&emsp;&emsp;&emsp;'}</span></p></div>
-        <h3>Жумалык меню &nbsp; ${C.ru(M.mon)} ж - ${C.ru(M.days[4].date)}-ж</h3><table><colgroup><col class="c0">${M.days.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm">Убактысы</th>${M.days.map(d => `<th data-c="day|${d.date}" tabindex="-1">${d.title}</th>`).join('')}</tr></thead><tbody>
+      return `<div class="sheet"><div class="paper menu"><div class="ap"><p>${M.W.ok}</p><p data-c="h|menuHead" tabindex="-1">${esc(head(S, 'menuHead'))}</p><p>___________<span data-c="h|director" tabindex="-1">${esc(s.director) || '&emsp;&emsp;&emsp;'}</span></p></div>
+        <h3>${M.title}</h3><table><colgroup><col class="c0">${M.days.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm">${M.W.time}</th>${M.days.map(d => `<th data-c="day|${d.date}" tabindex="-1">${d.title}</th>`).join('')}</tr></thead><tbody>
         ${M.rows.map(r => `<tr><th class="nm up3" data-c="time|${r.m}" tabindex="-1"><span>${r.title.join('<br>')}<br>${esc(r.time)}</span></th>${r.cells.map((c, i) => td(`w|${M.days[i].date}|${r.m}`, '', c.map(x => `<p><b>${esc(x.name)}</b> ${esc(x.out)}</p>`).join('') || '<p class="add">+</p>')).join('')}</tr>`).join('')}</tbody></table>
-        <div class="sg"><p>Медайым <span data-c="h|nurse" tabindex="-1">${esc(s.nurse) || '&emsp;&emsp;&emsp;'}</span></p><p>Башкы ашпозчу <span data-c="h|cook" tabindex="-1">${esc(s.cook) || '&emsp;&emsp;&emsp;'}</span></p></div></div></div>`;
+        <div class="sg"><p>${M.W.nurse} <span data-c="h|nurse" tabindex="-1">${esc(s.nurse) || '&emsp;&emsp;&emsp;'}</span></p><p>${M.W.cook} <span data-c="h|cook" tabindex="-1">${esc(s.cook) || '&emsp;&emsp;&emsp;'}</span></p></div></div></div>`;
     }
   };
   root.Docs = { req, ved, act, menu, html, head, portion, live, MON, TIMES, MEAL };

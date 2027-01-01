@@ -4,7 +4,7 @@ const J = n => JSON.parse(fs.readFileSync(path.join(seed, n + '.json')));
 const NOW = process.env.NOW || '2026-12-02T09:00:00'; // тесты не зависят от сегодняшней даты
 const store = { 'ref/products': J('ref_products'), 'ref/dishes': J('ref_dishes'), 'ref/settings': J('ref_settings'), 'invoices/i2026-11': J('inv_2026-11'), 'months/2026-11': J('month_2026-11') };
 for (const f of fs.readdirSync(seed)) if (f.startsWith('day_')) store['days/' + f.slice(4, -5)] = J(f.slice(0, -5));
-const srv = http.createServer((q, r) => { const f = path.join(site, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] }); r.end(fs.readFileSync(f)); }).listen(8123);
+const srv = http.createServer((q, r) => { const f = path.join(site, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html')); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[path.extname(f)] || 'application/octet-stream' }); r.end(fs.readFileSync(f)); }).listen(8123);
 const mock = store => {
   const D = new Map(Object.entries(store)), subs = []; window.__db = D; const snap = (k, v) => ({ id: k.split('/').pop(), exists: v !== undefined, data: () => v && JSON.parse(JSON.stringify(v)) });
   const merge = (a, b) => { const o = { ...a }; for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && o[k] && typeof o[k] === 'object' && !Array.isArray(o[k]) ? merge(o[k], b[k]) : b[k]; return o; };

@@ -5,7 +5,7 @@
   let asked = false;
 
   // Один лист: убираем подсказки экрана и подбираем масштаб, при котором бланк занимает лист целиком
-  function page(html, draft, keep) {
+  function page(html, draft, keep, see) {
     const g = document.createElement('div'); g.className = 'pg'; g.innerHTML = html;
     const p = g.querySelector('.paper'), up = p.classList.contains('act'), W = up ? SHORT : LONG, H = up ? LONG : SHORT; g.replaceChildren(p); if (up) g.className = 'pg up'; p.querySelectorAll('tr.new').forEach(x => x.remove());
     p.querySelectorAll('.add, span.err').forEach(x => x.replaceWith(''));
@@ -16,7 +16,7 @@
     box().append(g);
     let a = 0.4, b = 1.1;
     for (let i = 0; i < 9; i++) { const z = (a + b) / 2; p.style.width = W / z + 'px'; if (p.getBoundingClientRect().height * z <= H) a = z; else b = z; }
-    p.style.width = W / a + 'px'; p.style.zoom = a;
+    p.style.width = W / a + 'px'; if (see) see(g, p, a, up); else p.style.zoom = a;
     return a;
   }
   function lay(html, draft) {
@@ -26,13 +26,21 @@
     if (page(html, draft) < 0.7 && x.querySelector('.ved,.act')) { clean(); page(html, draft, (i, n) => i < Math.ceil(n / 2)); page(html, draft, (i, n) => i >= Math.ceil(n / 2)); }
     x.className = '';
   }
-  async function print(html, title, draft) {
+  // Те же листы без масштаба — для PDF: see получает лист, бланк, масштаб и положение
+  function sheets(html, draft, see) {
+    const x = box(), got = [], half = (i, n) => i < Math.ceil(n / 2), take = (...a) => got.push(a); x.className = 'm'; x.replaceChildren();
+    if (page(html, draft, null, take) < 0.7 && x.querySelector('.ved,.act')) { got.length = 0; x.replaceChildren(); page(html, draft, half, take); page(html, draft, (i, n) => !half(i, n), take); }
+    got.forEach(a => see(...a)); x.replaceChildren(); x.className = '';
+  }
+  async function ready() {
     const f = document.fonts, need = ['700 14px Tinos', 'italic 400 14px Tinos', 'italic 700 14px Tinos', '700 14px Carlito', '500 14px "Golos Text"'];
     if (f && f.load) await Promise.race([Promise.all(need.map(n => f.load(n, 'Яaү'))).catch(() => 0), new Promise(r => setTimeout(r, 1500))]);
-    lay(html, draft); asked = true; document.title = title; root.print();
+  }
+  async function print(html, title, draft) {
+    await ready(); lay(html, draft); asked = true; document.title = title; root.print();
   }
   root.addEventListener('afterprint', () => { document.title = name; asked = false; });
   // Печать из меню браузера даёт тот же лист, что и кнопка
   const watch = now => root.addEventListener('beforeprint', () => { if (!asked) { const n = now() || {}; lay(n.html, n.draft); } });
-  root.Print = { print, lay, watch };
+  root.Print = { print, lay, watch, ready, sheets };
 })(self);
