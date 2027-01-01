@@ -97,6 +97,7 @@ main>section:has(>.sheet){padding:6px!important}main>section:has(>.sheet)>p{padd
 .found{margin-top:12px}.found summary{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:99px;background:var(--redbg);cursor:pointer;font-weight:600}.found[open] summary{margin-bottom:8px}
 /* лист остаётся на виду, пока строки вписывают вручную */
 .scan{position:sticky;top:76px;z-index:2;max-height:44vh;overflow:auto}.scan img{width:max(100%,860px)!important;max-width:none}details summary{cursor:pointer}@media(max-width:700px){.scan{max-height:36vh}}
+@media(max-width:600px){.cnt th:nth-child(2),.cnt td:nth-child(2),.cnt th:last-child,.cnt td:last-child{display:none}.cnt input{width:84px!important}}
 /* печать: на бумагу идёт только бланк, каждый лист вписан в А4 поперёк */
 #print{display:none}#print.m{display:block;visibility:hidden;position:fixed;left:0;top:0;z-index:-1}
 #print .pg{position:relative;box-sizing:border-box;width:297mm;height:209.5mm;padding:8mm;overflow:hidden;background:#fff;break-after:page}#print .pg:last-child{break-after:auto}

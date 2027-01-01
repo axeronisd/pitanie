@@ -46,7 +46,7 @@
     }
     for (const d of Object.values(S.days)) if (d.date !== opt.skip && (d.status !== 'draft' || opt.drafts))
       for (const [p, q] of Object.entries(d.status === 'draft' ? total(build(d, S)) : d.issue || {})) if (q) ev.push({ p, date: d.date, o: 1, q });
-    for (const c of Object.values(S.counts)) for (const [p, q] of Object.entries(c.items)) ev.push({ p, date: c.date, o: 2, q });
+    for (const c of Object.values(S.counts)) for (const [p, q] of Object.entries(c.items)) ev.push({ p, date: c.date, o: 2, q, price: (c.prices || {})[p] });
     ev.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.o - b.o);
     const L = {};
     for (const id of Object.keys(S.products)) L[id] = { open: 0, in: 0, inSum: 0, out: 0, outSum: 0, adj: 0, adjSum: 0, end: 0, price: S.products[id].price || 0, neg: null, lots: [], first: null };
@@ -54,7 +54,7 @@
       const x = L[e.p]; if (!x || (to && e.date > to)) continue;
       const inside = !from || e.date >= from;
       if (e.o === 0) {
-        x.price = x.end > 0 ? (x.end * x.price + e.q * e.price) / (x.end + e.q) : e.price;
+        x.price = x.end > 0 && x.price ? (x.end * x.price + e.q * e.price) / (x.end + e.q) : e.price;
         x.end = rnd(x.end + e.q); x.lots.push({ date: e.date, q: e.q });
         if (inside) { x.in = rnd(x.in + e.q); x.inSum += e.q * e.price; } else x.open = x.end;
         continue;
@@ -65,7 +65,7 @@
         if (inside) { x.out = rnd(x.out + q); x.outSum += q * x.price; }
         if (x.end < -0.0005 && !x.neg) x.neg = { date: e.date, q: x.end };
       } else {
-        x.neg = null;
+        x.neg = null; if (e.price && !x.price) x.price = e.price;
         if (inside) { x.adj = rnd(x.adj - q); x.adjSum -= q * x.price; }
         if (q < 0) { x.lots.push({ date: e.date, q: -q }); q = 0; }
       }
@@ -143,6 +143,8 @@
     const nk = made.filter(d => !((+((d.kids || {}).s) || 0) + (+((d.kids || {}).y) || 0)));
     if (nk.length) add('bad', 'Меню-требования', nk.length === 1 ? `${ru(nk[0].date)}: не указано число детей` : `Не указано число детей: ${nk.length} дн. (${nk.slice(0, 3).map(d => ru(d.date).slice(0, 5)).join(', ')}${nk.length > 3 ? '…' : ''})`, { v: 'den', date: nk[0].date });
     for (const d of made) for (const c of checkDay(d, S)) if (c.text !== 'не указано число детей') add(c.lvl, 'Меню-требования', `${ru(d.date).slice(0, 5)}: ${c.text}`, { v: 'den', date: d.date });
+    const free = Object.keys(L).filter(p => (L[p].out || L[p].end > 0) && !L[p].price && !skip.has(p));
+    if (free.length) add('bad', 'Склад', `Нет цены, расход считается по 0 сом: ${free.slice(0, 5).map(nm).join(', ')}${free.length > 5 ? ` и ещё ${free.length - 5}` : ''}. Внесите накладную с ценой`, { v: 'nakladnye' });
     const last = made.length ? made[made.length - 1].date : null;
     if (last) { const gap = []; for (let x = from; x <= (to < last ? to : last); x = plus(x, 1)) if (isWork(x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
     const uns = made.filter(d => !d.signed);
