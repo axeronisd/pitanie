@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), cp = require('child_process'), R = path.join(__dirname, '..'), at = (...p) => path.join(R, ...p), [url, key, out = at('web'), site = ''] = process.argv.slice(2); // site — адрес страницы со слешем: нужен картинке в ссылках
 if (!/^https?:\/\//.test(url || '') || !key || /^sb_secret_|service_role/.test(key)) throw new Error('Нужны адрес и публичный ключ');
 for (const d of ['lib', 'fonts', 'img']) fs.mkdirSync(path.join(out, d), { recursive: true });
-for (const f of ['core.js', 'docs.js', 'print.js', 'topdf.js', 'pdf.js', ...fs.readdirSync(at('site/fonts')).map(f => 'fonts/' + f), 'app.js', 'style.css', 'lib/pdf.min.js', 'lib/pdf.worker.min.js']) fs.copyFileSync(at('site', f), path.join(out, f));
+for (const f of ['core.js', 'fooddb.js', 'food.js', 'docs.js', 'print.js', 'topdf.js', 'pdf.js', ...fs.readdirSync(at('site/fonts')).map(f => 'fonts/' + f), 'app.js', 'style.css', 'lib/pdf.min.js', 'lib/pdf.worker.min.js']) fs.copyFileSync(at('site', f), path.join(out, f));
 for (const f of ['access.js', 'cloud.js', 'cloud.css']) fs.copyFileSync(at('cloud', f), path.join(out, f));
 for (const f of fs.readdirSync(at('cloud/img'))) fs.copyFileSync(at('cloud/img', f), path.join(out, 'img', f));
 for (const f of ['supabase.js', 'exceljs.min.js']) fs.copyFileSync(at('cloud/lib', f), path.join(out, 'lib', f));

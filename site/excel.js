@@ -142,12 +142,39 @@
     const w2 = sheet(wb, 'Журнал изменений', false, [18, 24, 70, 40]); line(w2, 1, ['Когда', 'Кто', 'Что', 'Причина'], { b: 1 }); lg.forEach((e, i) => line(w2, i + 2, [new Date(e.at).toLocaleString('ru-RU'), e.who, e.what, e.why || ''], { size: 10 }));
   }
 
+  // Состав продуктов и рацион на одного человека в день
+  const NH = ([, t, u]) => `${t.replace('Витамин ', 'Вит. ').replace('Калорийность', 'Калории')}, ${u}`, NF = n => n ? '0.' + '0'.repeat(n) : '0', numf = (x, n) => { x.numFmt = NF(n); return x; };
+  function food(wb, L, S) {
+    const Fd = root.Food, n = L.cols.length + 4, ws = sheet(wb, 'Состав продуктов', false, [5, 27, 12, ...L.cols.map(() => 9.5), 9]); let r = 1;
+    wide(ws, r++, n, 'Пищевая ценность продуктов', { b: 1, size: 13, h: 'center' }); wide(ws, r++, n, `${S.settings.name ? S.settings.name + '. ' : ''}На 100 г (100 мл) съедобной части`, { h: 'center' });
+    line(ws, r, ['№', 'Продукт', 'На сколько', ...L.cols.map(NH), 'Отходы, %'], { b: 1, h: 'center', size: 10 }); ws.getRow(r).height = 30; ws.views = [{ state: 'frozen', ySplit: r, xSplit: 2 }]; ws.pageSetup.printTitlesRow = `${r}:${r}`; r++;
+    L.rows.forEach(({ p, pr, f }, i) => { put(ws, r, 1, i + 1, { box: true, size: 10 }); put(ws, r, 2, pr.n + (f && f.own ? '*' : ''), { box: true, size: 10 }); put(ws, r, 3, f ? Fd.label(pr, f) + (Fd.unit(pr) && f.per !== '1' && f.w ? ` (1 ${pr.u} — ${C.num(f.w)} ${f.un})` : '') : '', { box: true, size: 10, h: 'center' });
+      L.cols.forEach(([k, , , d], j) => { const x = f && f.v[k], c = put(ws, r, 4 + j, x == null ? null : x, { box: true, size: 10, h: 'center' }); numf(c, d); if (f && f.own && (!f.ref || x !== f.ref.v[k])) ink(c); }); put(ws, r, n, f && f.per !== '1' && f.x ? f.x : null, { box: true, size: 10, h: 'center' }); r++; });
+    r++; wide(ws, r++, n, 'Справочные значения: USDA National Nutrient Database for Standard Reference, Release 28. Углеводы без клетчатки.', { size: 9 }); if (L.rows.some(x => x.f && x.f.own)) wide(ws, r++, n, '* состав вписал или сверил с упаковкой сад', { size: 9 }); r++; wide(ws, r++, n, `Медсестра ____________________ ${S.settings.nurse || ''}`);
+  }
+  function diet(wb, M, S) {
+    const Fd = root.Food, one = !!M.date, n = M.cols.length + 2, ws = sheet(wb, one ? `Рацион ${C.ru(M.date)}` : `Рацион ${M.ym}`, false, [one ? 30 : 18, 9, ...M.cols.map(() => 10)]), L = i => ws.getColumn(i).letter; let r = 1;
+    const o = { box: true, size: 10, h: 'center' }, head = (t, b) => { ws.mergeCells(r, 1, r, 2); put(ws, r, 1, t, { b, box: true, size: 10 }); ws.getCell(r, 2).border = box; }, row = (t, f, b = 1) => { head(t, b); M.cols.forEach((c, j) => f(c, j)); return r++; };
+    const calc = (j, f, x, d, b) => numf(put(ws, r, 3 + j, x == null ? null : { formula: f, result: C.rnd(x, d) }, { ...o, b }), d), num = (j, x, d, b) => numf(ink(put(ws, r, 3 + j, x == null ? null : C.rnd(x, d), { ...o, b })), d);
+    wide(ws, r++, n, one ? 'Что получает ребёнок за день' : 'Что получает ребёнок в день', { b: 1, size: 13, h: 'center' }); wide(ws, r++, n, `${S.settings.name ? S.settings.name + ', ' : ''}${one ? C.ru(M.date) : mname(M.ym)} г.${one && M.plan ? ' (по меню)' : ''}`, { h: 'center' });
+    line(ws, r, [one ? 'Приём пищи, блюдо' : 'Дата', one ? '' : 'Детей', ...M.cols.map(NH)], { b: 1, h: 'center', size: 10 }); if (one) ws.mergeCells(r, 1, r, 2); ws.getRow(r).height = 30; ws.views = [{ state: 'frozen', ySplit: r }]; ws.pageSetup.printTitlesRow = `${r}:${r}`; r++;
+    const title = m => { const x = C.everyMeal(S).find(x => x.k === m); return m ? (x ? x.n : m).replace(/^./, c => c.toUpperCase()) : 'Все продукты дня'; };
+    for (const x of M.groups) { const g = x.g; let v, at; ws.mergeCells(r, 1, r, n); put(ws, r, 1, (g === 's' ? 'Ребёнок сада' : 'Ребёнок яслей') + (one ? `, детей: ${x.n}` : ''), { b: 1, box: true, size: 11 }); r++;
+      if (one) { v = x.v; const tops = []; for (const m of M.meals) { const top = r, k = m.m ? m.dishes.length : 0; tops.push(top); row(title(m.m), ([c, , , d], j) => k ? calc(j, `SUM(${L(3 + j)}${top + 1}:${L(3 + j)}${top + k})`, m.v[g][c], d, 1) : num(j, m.v[g][c], d, 1)); if (k) for (const y of m.dishes) row('   ' + (S.dishes[y.d] || { n: y.d }).n, ([c, , , d], j) => num(j, y.v[g][c], d + 1), 0); }
+        at = row('Всего за день', ([c, , , d], j) => calc(j, tops.map(t => L(3 + j) + t).join('+'), v[c], d, 1)); }
+      else { v = x.avg; const a = r; for (const y of x.days) { put(ws, r, 1, C.ru(y.date) + (y.plan ? ' (по меню)' : ''), { box: true, size: 10 }); put(ws, r, 2, y.n, o); M.cols.forEach(([c, , , d], j) => num(j, y.v[c], d)); r++; } const b = r - 1; at = row('В среднем за день', ([c, , , d], j) => calc(j, `AVERAGE(${L(3 + j)}${a}:${L(3 + j)}${b})`, v[c], d, 1)); }
+      const nr = row('Норма', ([c], j) => ink(put(ws, r, 3 + j, M.norm[g][c] > 0 ? M.norm[g][c] : null, o))); row('Выполнение нормы, %', ([c], j) => calc(j, `${L(3 + j)}${at}/${L(3 + j)}${nr}*100`, Fd.share(v[c], M.norm[g][c]), 0, 1)); }
+    const list = a => a.map(p => name(S, p).toLowerCase()).join(', '); r++; wide(ws, r++, n, 'Посчитано по продуктам требования и порциям техкарт, отходы при чистке вычтены. Потери при варке не учтены.', { size: 9 });
+    if (M.miss.length) wide(ws, r++, n, `Не вошли, нет данных о составе: ${list(M.miss)}.`, { size: 9 }); if (M.part.length) wide(ws, r++, n, `Состав известен не полностью: ${list(M.part)}.`, { size: 9 }); r++; wide(ws, r++, n, `Медсестра ____________________ ${S.settings.nurse || ''}`);
+  }
+
   async function make(fill) { await load(); const wb = new root.ExcelJS.Workbook(); fill(wb); return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); }
   root.Excel = {
     day: (d, S) => make(wb => request(wb, d, S)),
     week: (mon, S) => make(wb => menu(wb, mon, S)),
     month: (ym, S, today) => make(wb => { report(wb, ym, S, today); month(wb, ym, S); stock(wb, ym, S); }),
     act: (c, S) => make(wb => act(wb, c, S)), cards: S => make(wb => cards(wb, S)),
+    food: (L, S) => make(wb => food(wb, L, S)), diet: (M, S) => make(wb => diet(wb, M, S)),
     pack: (ym, S, today) => make(wb => {
       notes(wb, ym, S, today); report(wb, ym, S, today); month(wb, ym, S); stock(wb, ym, S);
       Object.values(S.invoices).filter(i => C.inMonth(i.date, ym)).sort((a, b) => a.date < b.date ? -1 : 1).forEach((i, k) => invoice(wb, i, S, k + 1));
