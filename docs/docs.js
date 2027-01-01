@@ -4,18 +4,18 @@
   // Печатные графы меню-требования; остальные продукты дня встают в пустые графы
   const REQ = [['muka', 'мука'], ['chai', 'чай'], ['sol', 'соль'], ['sahar', 'сахар'], ['slmaslo', 'Масло сл'], ['rmaslo', 'Масло раст'], ['moloko', 'Молоко'], ['kartofel', 'Картоф'], ['luk', 'лук'], ['yaico', 'яйцо'], ['morkov', 'морковь'], ['suhofr', 'Сухоф.'], ['drozhzhi', 'дрожж'], ['kitlap', 'китлап']];
   const REQX = { govyadina: 'мясо', makarony: 'рожки', tomat: 'томат', manka: 'манка', perlovka: 'перловка' }, REQN = 21;
-  const ROWS = { b: 4, l: 5, t: 3 }, MEAL = { b: 'Завтрак', l: 'обед', t: 'Вечерний чай' };
   // Печатные строки накопительной ведомости
   const VED = [['muka', 'Мука'], ['moloko', 'Молоко'], ['yaico', 'Яйцо'], ['govyadina', 'Мясо'], ['sahar', 'Сахар песок'], ['ris', 'Рис'], ['grechka', 'Гречка'], ['vermishel', 'Вермищель'], ['kitlap', 'Китлап'], ['chechevica', 'Чечевица'], ['perlovka', 'Перловка'], ['manka', 'Крупа манная'], ['suhofr', 'Сухофрукты'], ['rmaslo', 'Рафинированное'], ['slmaslo', 'Сливочное масло'], ['chai', 'Чай черный'], ['sol', 'Соль'], ['kisel', 'Кисель фруктовый'], ['kartofel', 'Картошка'], ['vanilin', 'Ванилин'], ['fasol', 'фасоль']], VEDN = 23;
   // Печатные строки месячного акта списания с отчётом
   const ACT = [['sahar', 'Сахар'], ['ris', 'Рис'], ['vermishel', 'Вермишель'], ['kitlap', 'Китлап'], ['makarony', 'Рожки'], ['muka', 'Мука'], ['testo', 'Сл тесто'], ['banan', 'Аксы б.б (банан)'], ['rmaslo', 'Раф масло'], ['yaico', 'Яйцо'], ['chai', 'Черный чай'], ['sol', 'Соль'], ['drozhzhi', 'Дрожжи'], ['govyadina', 'Мясо'], ['suhofr', 'Сух. Фрукт'], ['perlovka', 'Перловка'], ['chechevica', 'Чечевица'], ['psheno', 'Пшено'], ['goroh', 'Горох'], ['manka', 'Крупа ман'], ['grechka', 'Гречка'], ['fasol', 'Фасоль'], ['kartofel', 'Картошка'], ['morkov', 'Марковь'], ['luk', 'Лук'], ['svekla', 'Свекла']];
   const MON = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
-  const KG = ['Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума'], KGM = { b: ['Эртең мененки', 'тамак'], l: ['Түшкү', 'тамак'], t: ['Түштөн', 'кийинки чай'] };
+  const KG = ['Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума', 'Ишемби', 'Жекшемби'];
   // Меню печатается на языке сада: слова бланка на кыргызском и на русском
-  const WORDS = { kg: { ok: 'Бекитемин', week: (a, b) => `Жумалык меню \u00a0 ${a} ж - ${b}-ж`, time: 'Убактысы', days: KG, meals: KGM, nurse: 'Медайым', cook: 'Башкы ашпозчу' }, ru: { ok: 'Утверждаю', week: (a, b) => `Меню на неделю \u00a0 ${a} – ${b}`, time: 'Время', days: ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница'], meals: { b: ['Завтрак'], l: ['Обед'], t: ['Вечерний', 'чай'] }, nurse: 'Медсестра', cook: 'Старший повар' } };
+  const WORDS = { kg: { ok: 'Бекитемин', week: (a, b) => `Жумалык меню \u00a0 ${a} ж - ${b}-ж`, time: 'Убактысы', days: KG, nurse: 'Медайым', cook: 'Башкы ашпозчу' }, ru: { ok: 'Утверждаю', week: (a, b) => `Меню на неделю \u00a0 ${a} – ${b}`, time: 'Время', days: ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'], nurse: 'Медсестра', cook: 'Старший повар' } };
   // Печатная строка бланка: продукт, который сад не использует, не занимает место; переименованный стоит под своим именем
   const line = (S, used) => ([p]) => S.products[p] && (!S.products[p].off || used(p)), label0 = (S, p, t) => S.products[p].own ? S.products[p].n : t;
-  const TIMES = { b: '09:00-09:30', l: '12:00-12:30', t: '15:00-15:30' };
+  // Название приёма в меню стоит боком в две строки: перенос у пробела, ближайшего к середине
+  const halves = t => { const a = [...t.matchAll(/ /g)].map(x => x.index).sort((x, y) => Math.abs(x - t.length / 2) - Math.abs(y - t.length / 2))[0]; return a ? [t.slice(0, a), t.slice(a + 1)] : [t]; };
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
   const quoted = S => { const a = [S.settings.nameKg, S.settings.vedName, S.settings.name].map(x => /[“«"„]([^”»"“]+)[”»"“]/.exec(x || '')).find(Boolean); return a ? a[1].trim() : S.settings.name; };
   const head = (S, k) => S.settings[k] || { actName: quoted(S), reqName: S.settings.name && S.settings.name + ' ', vedName: S.settings.nameKg || S.settings.name, menuHead: S.settings.menuLang === 'ru' ? `Директор ${S.settings.name || ''}` : S.settings.nameKg || S.settings.name }[k] || '';
@@ -30,9 +30,9 @@
     more.sort((a, b) => rank(a) - rank(b));
     const cols = [...REQ.filter(line(S, p => t[p] || by.includes(p))).map(([p, x]) => ({ p, label: label0(S, p, x), print: true })), ...more.map(p => ({ p, label: label0(S, p, REQX[p] || S.products[p].n).toLowerCase() }))];
     while (cols.length < REQN) cols.push(null);
-    const parts = ['b', 'l', 't'].map(m => { const ids = (D.meals || {})[m] || [], rows = [];
-      for (let i = 0; i < Math.max(ROWS[m], ids.length); i++) rows.push({ id: ids[i], name: ids[i] ? (S.dishes[ids[i]] || { n: ids[i] }).n : '', cells: Object.fromEntries(lines.filter(l => l.m === m && l.d === ids[i]).map(l => [l.p, l])) });
-      return { m, title: MEAL[m], rows }; });
+    const parts = C.mealsOf(S, D).map(({ k: m, n: title, rows: least }) => { const ids = (D.meals || {})[m] || [], rows = [];
+      for (let i = 0; i < Math.max(+least || 1, ids.length); i++) rows.push({ id: ids[i], name: ids[i] ? (S.dishes[ids[i]] || { n: ids[i] }).n : '', cells: Object.fromEntries(lines.filter(l => l.m === m && l.d === ids[i]).map(l => [l.p, l])) });
+      return { m, title, rows }; });
     const one = {}, price = {}, sum = {}, rs = lines.filter(l => l.pc && l.q).map(l => l.q / l.pc).sort((a, b) => a - b), heads = n || rs[rs.length >> 1]; // на бумаге без числа детей — по остальным строкам
     for (const p of Object.keys(t)) { one[p] = heads ? t[p] / heads : null; price[p] = C.rnd((D.price || {})[p] && !live(D) ? D.price[p] : L[p].price, 2); sum[p] = C.rnd(t[p] * price[p], 2); }
     return { D, only, lines, t, L, n, kids, cols, parts, one, price, sum, all: C.rnd(Object.values(sum).reduce((a, x) => a + x, 0), 2) };
@@ -56,8 +56,9 @@
   }
 
   function menu(mon, S) {
-    const lang = S.settings.menuLang === 'ru' ? 'ru' : 'kg', W = WORDS[lang], days = [0, 1, 2, 3, 4].map(i => { const date = C.plus(mon, i); return { date, title: `${W.days[i]}  ${C.ru(date).slice(0, 5)}`, day: S.days[date] }; });
-    return { mon, days, W, title: W.week(C.ru(mon), C.ru(C.plus(mon, 4))), rows: ['b', 'l', 't'].map(m => ({ m, title: W.meals[m], time: (S.settings.times || {})[m] || TIMES[m], cells: days.map(x => ((((x.day || {}).meals) || {})[m] || []).map(id => { const z = S.dishes[id] || { n: id }; return { id, name: lang === 'kg' && z.kg || z.n, out: portion(z.out) }; })) })) };
+    const lang = S.settings.menuLang === 'ru' ? 'ru' : 'kg', W = WORDS[lang], days = C.week(S, mon).map(date => ({ date, title: `${W.days[C.wday(date) - 1]}  ${C.ru(date).slice(0, 5)}`, day: S.days[date] })), on = {};
+    for (const x of days) for (const [m, a] of Object.entries((x.day || {}).meals || {})) on[m] = [...(on[m] || []), ...a];
+    return { mon, days, W, title: W.week(C.ru(days[0].date), C.ru(days[days.length - 1].date)), rows: C.mealsOf(S, { meals: on }).map(({ k: m, n, time, ...x }) => ({ m, title: halves(x[lang] || n), time: time || '', cells: days.map(x => ((((x.day || {}).meals) || {})[m] || []).map(id => { const z = S.dishes[id] || { n: id }; return { id, name: lang === 'kg' && z.kg || z.n, out: portion(z.out) }; })) })) };
   }
 
   // ——— на экране
@@ -70,7 +71,7 @@
         <p data-c="k" tabindex="-1">Количество довольствующихся воспитанников${blank(F.kids ? F.kids + (+k.y && +k.s ? ` (${+k.s}+${+k.y})` : '') : o.need ? '<span class="err">?</span>' : '')}чел.Сотрудников${blank(+D.staff || '')}чел.</p></div><div><p>Утверждаю</p><p>Директор д/с</p></div></div>
         <table><colgroup><col class="c0">${cols.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm" rowspan="2"><big>Меню</big></th><th colspan="${cols.length}" class="cap">Наименование продуктов,подлежащих закладке в котел</th></tr>
         <tr>${cols.map((c, i) => c ? `<th class="up" ${c.print ? '' : `data-c="col|${c.p}" tabindex="-1"`}><span class="${c.print ? '' : 'v'}">${esc(c.label)}</span></th>` : `<th class="up" data-c="col|" tabindex="-1" aria-label="Добавить продукт"></th>`).join('')}</tr></thead><tbody>
-        ${F.parts.map(s => `<tr class="mt"><th class="nm" scope="rowgroup">${s.title}</th><td colspan="${cols.length}"></td></tr>${s.rows.map((r, i) => `<tr><th class="nm dish" data-c="d|${s.m}|${i}" tabindex="-1" scope="row"><i>${i + 1}.</i><span class="v">${esc(r.name)}</span></th>${cols.map(c => { if (!c) return td('col|', '', ''); const l = r.cells[c.p], key = `c|${s.m}|${i}|${c.p}`; return !l ? td(key, '', '') : l.q == null ? td(key, 'err', '?', 'Нет нормы') : td(key, 'x v', `<i>${val(l.q)}</i><u>${val(l.pc, 5)}</u>`); }).join('')}</tr>`).join('')}`).join('')}
+        ${F.parts.map(s => `<tr class="mt"><th class="nm" data-c="meal|${esc(s.m)}" tabindex="-1" scope="rowgroup">${esc(s.title)}</th><td colspan="${cols.length}"></td></tr>${s.rows.map((r, i) => `<tr><th class="nm dish" data-c="d|${s.m}|${i}" tabindex="-1" scope="row"><i>${i + 1}.</i><span class="v">${esc(r.name)}</span></th>${cols.map(c => { if (!c) return td('col|', '', ''); const l = r.cells[c.p], key = `c|${s.m}|${i}|${c.p}`; return !l ? td(key, '', '') : l.q == null ? td(key, 'err', '?', 'Нет нормы') : td(key, 'x v', `<i>${val(l.q)}</i><u>${val(l.pc, 5)}</u>`); }).join('')}</tr>`).join('')}`).join('')}
         <tr class="gap"><th class="nm"></th>${cols.map(() => '<td></td>').join('')}</tr>
         ${row('Итого на одного человека', 'one', p => val(F.one[p], F.one[p] < 0.001 ? 4 : 3))}${row('Итого к выдаче', 'sum', p => val(t[p]), p => o.short && o.short(p))}${row('Цена', 'price', p => val(F.price[p], 2))}${row('На сумму', 'money', p => val(F.sum[p], 2))}
         </tbody></table><div class="pf"><span>выдал:</span><span>принял:</span></div></div></div>`;
@@ -94,9 +95,9 @@
       const s = S.settings;
       return `<div class="sheet"><div class="paper menu"><div class="ap"><p>${M.W.ok}</p><p data-c="h|menuHead" tabindex="-1">${esc(head(S, 'menuHead'))}</p><p>___________<span data-c="h|director" tabindex="-1">${esc(s.director) || '&emsp;&emsp;&emsp;'}</span></p></div>
         <h3>${M.title}</h3><table><colgroup><col class="c0">${M.days.map(() => '<col>').join('')}</colgroup><thead><tr><th class="nm">${M.W.time}</th>${M.days.map(d => `<th data-c="day|${d.date}" tabindex="-1">${d.title}</th>`).join('')}</tr></thead><tbody>
-        ${M.rows.map(r => `<tr><th class="nm up3" data-c="time|${r.m}" tabindex="-1"><span>${r.title.join('<br>')}<br>${esc(r.time)}</span></th>${r.cells.map((c, i) => td(`w|${M.days[i].date}|${r.m}`, '', c.map(x => `<p><b>${esc(x.name)}</b> ${esc(x.out)}</p>`).join('') || '<p class="add">+</p>')).join('')}</tr>`).join('')}</tbody></table>
+        ${M.rows.map(r => `<tr><th class="nm up3" data-c="meal|${esc(r.m)}" tabindex="-1"><span>${r.title.map(esc).join('<br>')}<br>${esc(r.time)}</span></th>${r.cells.map((c, i) => td(`w|${M.days[i].date}|${r.m}`, '', c.map(x => `<p><b>${esc(x.name)}</b> ${esc(x.out)}</p>`).join('') || '<p class="add">+</p>')).join('')}</tr>`).join('')}</tbody></table>
         <div class="sg"><p>${M.W.nurse} <span data-c="h|nurse" tabindex="-1">${esc(s.nurse) || '&emsp;&emsp;&emsp;'}</span></p><p>${M.W.cook} <span data-c="h|cook" tabindex="-1">${esc(s.cook) || '&emsp;&emsp;&emsp;'}</span></p></div></div></div>`;
     }
   };
-  root.Docs = { req, ved, act, menu, html, head, portion, live, MON, TIMES, MEAL };
+  root.Docs = { req, ved, act, menu, html, head, portion, live, MON };
 })(typeof self !== 'undefined' ? self : globalThis);

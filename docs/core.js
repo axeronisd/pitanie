@@ -1,13 +1,32 @@
 // Расчёты без привязки к экрану: требование, склад, проверки.
 (function (root) {
-  const MEALS = { b: 'Завтрак', l: 'Обед', t: 'Полдник' };
+  // Приёмы пищи и рабочие дни у каждого сада свои: settings.meals и settings.week, здесь обычный набор.
+  // n — строка требования, kg и ru — строка меню, rows — строк под блюда на бланке, set — что ставит программа
+  const MEALS = [
+    { k: 'b', n: 'Завтрак', kg: 'Эртең мененки тамак', ru: 'Завтрак', time: '09:00-09:30', rows: 4, set: ['kasha', 'bread', 'drink', 'add'] },
+    { k: 'b2', n: 'Второй завтрак', kg: 'Экинчи эртең мененки тамак', ru: 'Второй завтрак', time: '10:30-10:45', rows: 2, set: ['bake'], off: true },
+    { k: 'l', n: 'обед', kg: 'Түшкү тамак', ru: 'Обед', time: '12:00-12:30', rows: 5, set: ['soup', 'main', 'salad', 'bread', 'drink'] },
+    { k: 't', n: 'Вечерний чай', kg: 'Түштөн кийинки чай', ru: 'Вечерний чай', time: '15:00-15:30', rows: 3, set: ['bake', 'drink'] },
+    { k: 'd', n: 'Ужин', kg: 'Кечки тамак', ru: 'Ужин', time: '17:30-18:00', rows: 4, set: ['main', 'bread', 'drink'], off: true }];
+  const COURSE = ['kasha', 'soup', 'main', 'salad', 'bake', 'bread', 'drink', 'add']; // порядок, в котором блюда встают в приём
+  // Все приёмы сада по порядку, вместе с убранными: убранный остаётся в прошлых требованиях под своим именем
+  const everyMeal = S => { const s = S.settings || {}, a = (Array.isArray(s.meals) ? s.meals : []).filter(x => x && x.k); return a.some(x => !x.off) ? a : MEALS.map(x => ({ ...x, time: (s.times || {})[x.k] || x.time })); };
+  const meals = S => everyMeal(S).filter(x => !x.off);
+  const mealsOf = (S, day) => { const on = (day || {}).meals || {}, all = everyMeal(S), has = k => (on[k] || []).length; return [...all.filter(x => !x.off || has(x.k)), ...Object.keys(on).filter(k => has(k) && !all.some(x => x.k === k)).map(k => MEALS.find(x => x.k === k) || { k, n: 'Другое', kg: 'Башка', ru: 'Другое', time: '', rows: 2, set: [] })]; };
   const rnd = (x, n = 3) => { const k = 10 ** n; return Math.round((x + 1e-9 * Math.sign(x)) * k) / k; };
   const num = (x, n = 3) => x == null || isNaN(x) ? '' : rnd(x, n).toLocaleString('ru-RU', { maximumFractionDigits: n }).replace(/\u00a0/g, '\u202f');
   const ru = d => d ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '';
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const at = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
   const plus = (s, n) => { const d = at(s); d.setDate(d.getDate() + n); return iso(d); };
-  const isWork = s => { const w = at(s).getDay(); return w > 0 && w < 6; };
+  // Постоянные праздники, пока сад не завёл свой список (settings.hol); переносы и айты медсестра вписывает сама
+  const HOL = ['01-01', '01-07', '02-23', '03-08', '03-21', '04-07', '05-01', '05-05', '05-09', '08-31', '11-07', '11-08'];
+  const wday = s => at(s).getDay() || 7, list = x => Array.isArray(x) ? x : null, daysOff = S => list((S.settings || {}).hol) || HOL, workWeek = S => { const w = (list((S.settings || {}).week) || []).filter(x => x >= 1 && x <= 7); return w.length ? w : [1, 2, 3, 4, 5]; };
+  // Работает ли сад в этот день: рабочая суббота важнее выходного, праздник важнее рабочей недели
+  const closed = (S, s) => daysOff(S).some(h => h === s || h === s.slice(5)), works = (S, s) => (list((S.settings || {}).work) || []).includes(s) || (workWeek(S).includes(wday(s)) && !closed(S, s));
+  // Дни недели на бланке и на экране: рабочие и те, за которые уже есть меню или выдача
+  const week = (S, mon, also) => { const w = workWeek(S), more = list((S.settings || {}).work) || []; return [0, 1, 2, 3, 4, 5, 6].map(i => plus(mon, i)).filter(x => { const d = (S.days || {})[x]; return x === also || w.includes(wday(x)) || more.includes(x) || (d && (d.status !== 'draft' || Object.values(d.meals || {}).flat().length)); }); };
+  const nextWork = (S, s) => { for (let i = 0; i < 400 && !works(S, s); i++) s = plus(s, 1); return s; };
   const monday = s => { const w = at(s).getDay(); return plus(s, w ? 1 - w : -6); };
   // Единица учёта и единица нормы. Кг и л раскладываются граммами и миллилитрами, пачка — граммами, если известен её вес, штука — штуками
   const piece = u => !/^(кг|л)$/.test(u), whole = u => /^(шт|пуч\.|бул\.)$/.test(u), per = x => !piece(x.u) ? 1000 : +x.g > 0 ? +x.g : 1;
@@ -17,7 +36,7 @@
   // Строки требования: блюдо × продукт. q === null, если в техкарте нет нормы.
   function build(day, S) {
     const k = day.kids || {}, big = (+k.s || 0) + (+day.staff || 0), small = +k.y || 0, out = [];
-    for (const m of ['b', 'l', 't']) for (const d of (day.meals || {})[m] || []) {
+    for (const { k: m } of mealsOf(S, day)) for (const d of (day.meals || {})[m] || []) {
       const dish = S.dishes[d]; if (!dish) continue;
       // правки этого дня поверх техкарты: q — взято на всех, s — норма на одного, 0 — не кладём
       const fix = (day.over || []).filter(o => o.m === m && o.d === d), items = dish.items.map(it => fix.find(o => o.p === it.p) || it).concat(fix.filter(o => !dish.items.some(it => it.p === o.p)));
@@ -138,7 +157,7 @@
     // блюдо по техкарте требует продукт, а в списании дня его нет
     if (d.status === 'paper' && !d.lines && d.meals) {
       const skip = new Set(((S.months[d.date.slice(0, 7)] || {}).partial) || []);
-      for (const m of ['b', 'l', 't']) for (const id of d.meals[m] || []) for (const it of (S.dishes[id] || { items: [] }).items)
+      for (const id of Object.values(d.meals).flat()) for (const it of (S.dishes[id] || { items: [] }).items)
         if (it.s && !skip.has(it.p) && !(d.issue || {})[it.p]) add('bad', `${S.dishes[id].n}: по техкарте нужно «${nm(it.p)}», а в списании за день его нет`);
     }
     return r;
@@ -165,7 +184,7 @@
     const nil = p => made.find(d => (d.issue || {})[p] && !L[p].at[d.date] && !(d.price || {})[p]), free = Object.keys(L).filter(p => !skip.has(p) && (nil(p) || (L[p].end > 0 && !L[p].price)));
     if (free.length) add('bad', 'Склад', `Нет цены, расход считается по 0 сом: ${free.slice(0, 5).map(nm).join(', ')}${free.length > 5 ? ` и ещё ${free.length - 5}` : ''}. Откройте требование, нажмите на графу «Цена» и впишите`, { v: 'den', date: (free.map(nil).find(Boolean) || {}).date || last0 });
     const last = made.length ? made[made.length - 1].date : null;
-    if (last) { const gap = []; const begin = [...Object.values(S.days).filter(d => d.status !== 'draft'), ...Object.values(S.counts).filter(c => !c.start)].map(d => d.date).sort()[0]; for (let x = from > begin ? from : begin; x <= (to < last ? to : last); x = plus(x, 1)) if (isWork(x) && !isHoliday(x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
+    if (last) { const gap = []; const begin = [...Object.values(S.days).filter(d => d.status !== 'draft'), ...Object.values(S.counts).filter(c => !c.start)].map(d => d.date).sort()[0]; for (let x = from > begin ? from : begin; x <= (to < last ? to : last); x = plus(x, 1)) if (works(S, x) && !made.some(d => d.date === x)) gap.push(x); if (gap.length) add('warn', 'Меню-требования', `Рабочие дни без выдачи: ${gap.map(x => ru(x).slice(0, 5)).join(', ')}. Если сад не работал, приложите приказ`, { v: 'den', date: gap[0] }); }
     for (const d of made) { const c = Object.entries(d.price || {}).filter(([p, v]) => v && L[p] && L[p].at[d.date] && Math.abs(rnd(v, 2) - rnd(L[p].at[d.date], 2)) > 0.005); if (c.length) add('warn', 'Меню-требования', `${ru(d.date).slice(0, 5)}: после выдачи внесли или исправили накладную, цена изменилась: ${c.slice(0, 4).map(([p, v]) => `${nm(p)} ${num(v, 2)} → ${num(L[p].at[d.date], 2)}`).join(', ')}${c.length > 4 ? ` и ещё ${c.length - 4}` : ''}. Нажмите «Исправить», сохраните и подшейте новый бланк`, { v: 'den', date: d.date }); }
     const uns = made.filter(d => !d.signed);
     if (uns.length) add('warn', 'Меню-требования', `Нет отметки, что подписанный бланк подшит: ${uns.length} из ${made.length}`, { v: 'den', date: uns[0].date });
@@ -209,22 +228,22 @@
     return { days: dd, rows };
   }
 
-  // Постоянные праздники; переносы и айты сюда не входят, такие дни медсестра очищает сама
-  const HOL = ['01-01', '01-07', '02-23', '03-08', '03-21', '04-07', '05-01', '05-05', '05-09', '08-31', '11-07', '11-08'], isHoliday = s => HOL.includes(s.slice(5));
-
-  // Составляет меню на пустые дни: привычный порядок дня, без повторов рядом, из того, что есть на складе
-  function plan(dates, S, base, avoid = {}) {
+  // Составляет меню на пустые дни: привычный порядок дня, без повторов рядом, из того, что есть на складе.
+  // only — составить один приём пищи, остальные блюда дня остаются
+  function plan(dates, S, base, avoid = {}, only) {
     const T = { ...S, days: { ...S.days } }, out = {}, all = Object.entries(S.dishes).filter(([, x]) => !x.off && x.items.length && x.items.every(i => i.s != null)), days = d => Math.round(at(d) / 864e5);
     const ids = d => Object.values(d.meals || {}).flat(), meat = x => (x.items.find(i => i.p === 'govyadina') || { s: 0 }).s;
+    // Завтрак, обед и полдник берут свои блюда; для ужина и других приёмов своих техкарт может не быть, тогда подходят любые этого вида
+    const list0 = meals(S), base3 = ['b', 'l', 't'], kind = (c, m) => { const a = all.filter(([, x]) => x.kind === c), own = a.filter(([, x]) => x.meal === m || x.meal === 'any'); return base3.includes(m) && own.length ? own : a; };
     const core = x => x.items.reduce((a, i) => ['moloko', 'kartofel', 'sahar', 'rmaslo'].includes(i.p) || i.s < (a ? a.s : 0) ? a : i, null);
     for (const date of [...dates].sort()) {
       const D = base(date), k = D.kids || {}, n = (+k.s || 0) + (+k.y || 0) + (+D.staff || 0), L = ledger(T, null, date, { skip: date, drafts: true }), have = Object.fromEntries(Object.entries(L).map(([p, x]) => [p, x.end]));
       const hist = Object.values(T.days).filter(d => d.date !== date && ids(d).length), used = {}, near = {}; for (const d of hist) for (const id of new Set(ids(d))) { used[id] = (used[id] || 0) + 1; const g = Math.abs(days(d.date) - days(date)); if (!(near[id] <= g)) near[id] = g; }
-      const gap = id => Math.min(near[id] == null ? 21 : near[id], 21), kind = (c, m) => all.filter(([, x]) => x.kind === c && (x.meal === m || x.meal === 'any')), on = { b: [], l: [], t: [] }, today = [], ok = x => portions(x, have, S).n >= n;
+      const gap = id => Math.min(near[id] == null ? 21 : near[id], 21), on = Object.fromEntries(list0.map(x => [x.k, []])), today = [], ok = x => portions(x, have, S).n >= n;
       const add = (m, id) => { if (!id) return; on[m].push(id); today.push(id); for (const i of S.dishes[id].items) have[i.p] -= i.s * n / per(S.products[i.p]); };
       const far = (c, m) => Math.min(21, ...kind(c, m).map(([id]) => gap(id)));
       const best = (c, m, test = () => true, extra) => { const r = kind(c, m).filter(([id, x]) => test(id, x) && !today.includes(id)).map(([id, x]) => {
-        const q = portions(x, have, S).n, g = gap(id), big = core(x); let s = g;
+        const q = portions(x, have, S).n, g = gap(id), big = core(x); let s = g; if (!base3.includes(m) && x.meal === m) s += 8;
         if (g < 5) s -= 50; if (g % 7 === 0 && near[id] != null) s += 3; if ((avoid[date] || []).includes(id)) s -= 30;
         const buy = x.items.reduce((a, i) => { const need = i.s * n / per(S.products[i.p]); return a + Math.max(0, need - Math.max(0, have[i.p])) * L[i.p].price; }, 0) / (n || 1);
         s += q < n ? -40 - 3 * buy : Math.min(6, Math.log2(q / (n || 1) + 0.01) * 2); // не хватает: берём то, что дешевле докупить
@@ -232,15 +251,21 @@
         if (meat(x) >= 20 && hist.some(d => Math.abs(days(d.date) - days(date)) < 6 && ids(d).some(t => S.dishes[t] && meat(S.dishes[t]) >= 20))) s -= 40;
         if (meat(x) && today.some(t => meat(S.dishes[t]))) s -= 15;
         return [s, id]; }).sort((a, b) => b[0] - a[0] || (a[1] < b[1] ? -1 : 1)); return r.length && (!extra || r[0][0] > 0) ? r[0][1] : null; };
-      const usual = (c, m, test = () => true) => (kind(c, m).filter(([id, x]) => test(id, x)).sort((a, b) => (used[b[0]] || 0) - (used[a[0]] || 0) || (a[0] < b[0] ? -1 : 1))[0] || [])[0];
+      const usual = (c, m, test = () => true) => (kind(c, m).filter(([id, x]) => test(id, x)).sort((a, b) => (base3.includes(m) ? 0 : (b[1].meal === m) - (a[1].meal === m)) || (used[b[0]] || 0) - (used[a[0]] || 0) || (a[0] < b[0] ? -1 : 1))[0] || [])[0];
       const drink = m => best('drink', m, (id, x) => id !== usual('drink', m) && id !== usual('drink', 'b', (_, y) => y.meal === 'b') && gap(id) > 6 && ok(x)) || usual('drink', m);
-      add('b', best('kasha', 'b')); add('b', usual('bread', 'b')); add('b', usual('drink', 'b', (_, x) => x.meal === 'b') || usual('drink', 'b')); if (far('add', 'b') > 1) add('b', best('add', 'b', (id, x) => x.meal === 'b' && ok(x), true));
-      const main = best('main', 'l'); if (main) today.push(main); const soup = best('soup', 'l'); if (main) today.pop(); add('l', soup); add('l', main); if (far('salad', 'l') > 1) add('l', best('salad', 'l', (_, x) => ok(x), true)); add('l', usual('bread', 'l')); add('l', drink('l'));
-      add('t', best('bake', 't')); add('t', drink('t'));
+      const fill = ({ k: m, set }) => { let main = null; for (const c of COURSE) if ((set || []).includes(c)) {
+        if (c === 'soup' && set.includes('main')) { main = best('main', m); if (main) today.push(main); const soup = best('soup', m); if (main) today.pop(); add(m, soup); } // второе выбирается первым: оно дороже
+        else if (c === 'main') add(m, main || best('main', m));
+        else if (c === 'salad' || c === 'add') { if (far(c, m) > 1) add(m, best(c, m, (_, x) => ok(x), true)); }
+        else if (c === 'bread') add(m, usual('bread', m));
+        else if (c === 'drink') add(m, m === 'b' ? usual('drink', 'b', (_, x) => x.meal === 'b') || usual('drink', 'b') : drink(m));
+        else add(m, best(c, m)); } };
+      if (only) for (const [m, a] of Object.entries(D.meals || {})) if (m !== only) { on[m] = []; for (const id of a) if (S.dishes[id]) add(m, id); else on[m].push(id); }
+      for (const x of list0) if (!only || x.k === only) fill(x);
       out[date] = on; T.days[date] = { ...D, meals: on };
     }
     return out;
   }
 
-  root.Core = { sawDay, sawInv, whole, per, nu, amount, inOne, isHoliday, plan, MEALS, rnd, num, ru, iso, at, plus, isWork, monday, piece, build, total, ledger, checkInvoice, checkDay, audit, unknown, portions, order, monthEnd, normUnit, inMonth };
+  root.Core = { sawDay, sawInv, whole, per, nu, amount, inOne, plan, MEALS, COURSE, everyMeal, meals, mealsOf, daysOff, workWeek, wday, closed, works, week, nextWork, rnd, num, ru, iso, at, plus, monday, piece, build, total, ledger, checkInvoice, checkDay, audit, unknown, portions, order, monthEnd, normUnit, inMonth };
 })(typeof self !== 'undefined' ? self : globalThis);

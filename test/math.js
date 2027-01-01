@@ -66,7 +66,7 @@ for (let r = 0; r < RUNS; r++) { seed = 20000 + r; const S = blank(); S.today = 
 // 5. Ревизия: чистый месяц без замечаний, каждая ошибка называется
 const clean = () => { const S = blank(); S.today = '2027-02-01'; S.dishes.a = { n: 'Хлеб', ok: true, items: [{ p: 'muka', s: 20, y: 20 }] };
   S.counts['2027-01-04'] = { date: '2027-01-04', at: '1', start: true, seen: { day: false, inv: [] }, items: { muka: 10 }, prices: { muka: 36 } }; S.invoices.i1 = { no: '1', date: '2027-01-06', basis: 'Договор', total: 1800, lines: [{ p: 'muka', name: 'Мука', unit: 'Килограмм', qty: 50, price: 36, sum: 1800, k: 1 }] };
-  for (let d = '2027-01-04'; d <= '2027-01-29'; d = C.plus(d, 1)) if (C.isWork(d) && !C.isHoliday(d)) { const D = { date: d, status: 'done', kids: { s: 50, y: 0 }, meals: { b: ['a'], l: [], t: [] }, signed: true }; D.lines = C.build(D, S); D.issue = C.total(D.lines); D.price = { muka: 36 }; S.days[d] = D; }
+  for (let d = '2027-01-04'; d <= '2027-01-29'; d = C.plus(d, 1)) if (C.works(S, d)) { const D = { date: d, status: 'done', kids: { s: 50, y: 0 }, meals: { b: ['a'], l: [], t: [] }, signed: true }; D.lines = C.build(D, S); D.issue = C.total(D.lines); D.price = { muka: 36 }; S.days[d] = D; }
   S.counts['2027-01-29'] = { date: '2027-01-29', at: '2', seen: { day: true, inv: [] }, items: { muka: C.ledger(S).muka.end } }; return S; }, aud = S => C.audit(S, '2027-01', '2027-02-01');
 { const a = aud(clean()); ok('чистый месяц без замечаний', !a.length, a); }
 for (const [t, f, re] of [

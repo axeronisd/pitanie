@@ -99,15 +99,15 @@
   // Недельное меню: как утверждает директор
   function menu(wb, mon, S) {
     const M = D.menu(mon, S), g = S.settings; if (!M.days.some(x => x.day && x.day.meals && Object.values(x.day.meals).flat().length)) return;
-    const ws = sheet(wb, 'Меню ' + C.ru(mon).slice(0, 5), true, [13, 29, 29, 29, 29, 29]); let r = 1;
-    const right = v => { ws.mergeCells(r, 5, r, 6); put(ws, r++, 5, v, { b: 1, size: 12, h: 'center' }); };
+    const n = M.days.length, w = Math.max(20, Math.round(145 / n)), e = Math.max(6, n + 1), ws = sheet(wb, 'Меню ' + C.ru(mon).slice(0, 5), true, [13, ...M.days.map(() => w)]); let r = 1;
+    const right = v => { ws.mergeCells(r, e - 1, r, e); put(ws, r++, e - 1, v, { b: 1, size: 12, h: 'center' }); };
     right(M.W.ok); right(D.head(S, 'menuHead')); ws.getRow(r - 1).height = 32; right('___________' + (g.director || ''));
-    wide(ws, r++, 6, M.title, { b: 1, size: 14, h: 'center' });
+    wide(ws, r++, n + 1, M.title, { b: 1, size: 14, h: 'center' });
     line(ws, r, [M.W.time, ...M.days.map(x => x.title)], { b: 1, size: 12, h: 'center' }); ws.getRow(r++).height = 30;
     for (const x of M.rows) {
       put(ws, r, 1, `${x.title.join('\n')}\n${x.time}`, { b: 1, size: 11, h: 'center', rot: 90, box: true });
       x.cells.forEach((c, i) => { const y = put(ws, r, i + 2, null, { h: 'center', box: true }); if (c.length) y.value = rich(c.flatMap((z, j) => [[z.name + ' ', { i: 1 }], [z.out + (j < c.length - 1 ? '\n' : ''), { b: false, i: 1 }]]), 12); });
-      ws.getRow(r++).height = Math.max(96, ...x.cells.map(c => c.reduce((a, z) => a + Math.ceil((z.name.length + z.out.length + 1) / 27) * 16.5, 8)));
+      ws.getRow(r++).height = Math.max(96, ...x.cells.map(c => c.reduce((a, z) => a + Math.ceil((z.name.length + z.out.length + 1) / (w - 2)) * 16.5, 8)));
     }
     r++; for (const [t, v] of [[M.W.nurse, g.nurse], [M.W.cook, g.cook]]) { ws.mergeCells(r, 2, r, 3); put(ws, r, 2, t, { b: 1, size: 12, h: 'center' }); ws.mergeCells(r, 4, r, 5); put(ws, r++, 4, v || null, { b: 1, size: 12 }); }
   }

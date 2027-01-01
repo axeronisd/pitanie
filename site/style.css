@@ -27,15 +27,15 @@ td input,td select,.line input,.line select{border-radius:14px;padding-inline:10
 input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--leaf)}input[type=file]{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
 :focus-visible{outline:3px solid var(--org);outline-offset:2px}input[type=file]:focus-visible+span{outline:3px solid var(--org)}
 label.f{display:grid;gap:5px;font-size:14px;color:var(--mut);align-content:end}label.f input,label.f select,label.f textarea{color:var(--ink);font-size:16px}
-label.c{display:flex;gap:10px;align-items:center;min-height:44px}
-.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+label.c{display:flex;gap:10px;align-items:center;min-height:44px}label.c input{flex:none}
+.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}.fields.roomy{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .mut{color:var(--mut);font-size:14px}.red{color:var(--red)}.ok{color:var(--ok)}
 table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;font-weight:600;font-size:14px;color:var(--mut);vertical-align:bottom}th,td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}th.n{text-align:right}
 td small{display:block;color:var(--mut);font-size:13px;line-height:1.35}tr.bad td{background:var(--redbg)}tfoot td{font-weight:600;border-bottom:0}
 .scroll{overflow-x:auto}.scroll .name{position:sticky;left:0;background:#fff;min-width:130px}
-.week.two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}.chips button{min-height:44px;padding:0 14px;font-weight:400}td button.txt,label.f button.txt{justify-self:start;padding-left:0}.week{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.week.two{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}.chips button{min-height:44px;padding:0 14px;font-weight:400}td button.txt,label.f button.txt{justify-self:start;padding-left:0}.week{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:8px}.week.seven{--n:7;max-width:620px}fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}legend{padding:0;margin-bottom:4px;font-size:14px;color:var(--mut)}
 .week button{display:grid;gap:0;justify-items:center;padding:7px 2px;line-height:1.25;border-radius:18px;background:var(--soft);border-color:transparent}.week button small{font-size:13px;color:inherit;opacity:.85;font-weight:400}
 .week [aria-pressed=true]{background:var(--deep);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{display:inline-flex;align-items:center;background:var(--soft);border-radius:99px;padding:2px 2px 2px 16px;min-height:42px}.chip.ro{padding-right:16px}
