@@ -1,0 +1,9 @@
+/* Экран входа: белый лист слева, аппликация справа; на телефоне карточка поверх неё */
+#gate{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;overflow:auto;background:linear-gradient(160deg,#e9efe9,#cfdcd2)}#gate[hidden]{display:none}
+body[data-gate]{overflow:hidden}
+.g-card{position:relative;width:min(1080px,100%);min-height:min(680px,calc(100vh - 40px));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);background:#fff;border-radius:36px;overflow:hidden;box-shadow:0 2px 4px #0f3d3214,0 50px 90px -40px #0f3d3280}
+.g-card>svg{position:absolute;right:0;top:0;height:100%;width:54%}
+#g-form{position:relative;align-self:center;display:grid;gap:16px;padding:40px clamp(24px,5vw,72px);width:100%;max-width:470px}
+#g-form h1{font-size:clamp(34px,4.4vw,48px)}#g-form h1+p{font-size:16px;margin-top:-8px}#g-form .main{min-height:50px}#g-form .txt{justify-content:center}#g-form .red:empty{display:none}
+#who[readonly]{background:var(--soft);border-color:transparent}
+@media(max-width:760px){#gate{padding:0}.g-card{min-height:100dvh;border-radius:0;display:flex;align-items:flex-end;padding:16px}.g-card>svg{width:100%}#g-form{align-self:flex-end;max-width:none;padding:26px 22px;border-radius:28px;background:#fffffff2;box-shadow:0 24px 50px -16px #06201a99}}

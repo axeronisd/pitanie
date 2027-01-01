@@ -1,0 +1,141 @@
+// Бланки в Excel. Библиотека грузится только при выгрузке.
+(function (root) {
+  const C = root.Core, LIB = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  const MON = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+  const thin = { style: 'thin', color: { argb: 'FF444444' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  const mname = ym => MON[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
+  let wait;
+  const load = () => root.ExcelJS ? Promise.resolve() : wait || (wait = new Promise((ok, no) => { const s = document.createElement('script'); s.src = LIB; s.onload = ok; s.onerror = () => { wait = null; no(new Error('Не загрузилась библиотека Excel')); }; document.head.append(s); }));
+  function sheet(wb, name, land, widths) {
+    const ws = wb.addWorksheet(name.slice(0, 31), { pageSetup: { paperSize: 9, orientation: land ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2 } } });
+    widths.forEach((w, i) => ws.getColumn(i + 1).width = w); return ws;
+  }
+  const put = (ws, r, c, v, o = {}) => { const x = ws.getCell(r, c); x.value = v === undefined ? null : v; if (!(v && v.richText)) x.font = { name: 'Times New Roman', size: o.size || 11, bold: !!o.b }; x.alignment = { wrapText: o.wrap !== false, vertical: 'middle', horizontal: o.h || (typeof v === 'number' || (v && v.formula) ? 'right' : 'left'), textRotation: o.rot || 0 }; if (o.box) x.border = box; return x; };
+  const line = (ws, r, a, o = {}) => a.forEach((v, i) => put(ws, r, i + 1, v, { box: true, ...o }));
+  const wide = (ws, r, n, v, o) => { ws.mergeCells(r, 1, r, n); put(ws, r, 1, v, { wrap: false, ...o }); };
+  const name = (S, p) => S.products[p] ? S.products[p].n : p;
+
+  const BLUE = { argb: 'FF1C3F95' }, ink = x => { x.font = { ...x.font, color: BLUE }; return x; }, D = root.Docs;
+  const rich = (a, size = 11) => ({ richText: a.map(([text, o = {}]) => ({ text, font: { name: 'Times New Roman', size, bold: o.b !== false, italic: !!o.i, underline: !!o.u, ...(o.v ? { color: BLUE } : {}) } })) });
+  const gap = (v, n) => { const k = Math.max(0, n - String(v || '').length), l = k >> 1; return '\u00a0'.repeat(l) + (v || '') + '\u00a0'.repeat(k - l); };
+  const note = (ws, r, n, d) => { if (d) wide(ws, r, n, 'Внесено в программу с бумажного бланка. Подлинник — бумажный бланк с подписями.', { size: 8 }); };
+
+  // Меню-требование: графы как на бланке сада
+  function request(wb, d, S) {
+    const F = D.req(d, S), { cols, t } = F, n = cols.length + 1, k = d.kids || {};
+    const ws = sheet(wb, 'Требование ' + C.ru(d.date).slice(0, 5), true, [27, ...cols.map(() => 6.4)]), e = n - 4; let r = 1;
+    const top = (v, right) => { ws.mergeCells(r, 1, r, e); put(ws, r, 1, v, { b: 1, wrap: false }); ws.mergeCells(r, e + 1, r, n); put(ws, r, e + 1, right, { b: 1, wrap: false }); r++; };
+    top('Наименование учреждение', 'Утверждаю');
+    top(rich([[D.head(S, 'reqName') + 'МЕНЮ-ТРЕБОВАНИЕ на выдачу продуктов питания'], [gap(C.ru(d.date).slice(0, 5), 14), { u: 1, v: 1 }], ['20'], [gap(d.date.slice(2, 4), 4), { u: 1, v: 1 }], ['год']]), 'Директор д/с');
+    top(rich([['Количество довольствующихся воспитанников'], [gap(F.kids ? F.kids + (+k.y && +k.s ? ` (${+k.s}+${+k.y})` : '') : '', 10), { u: 1, v: 1 }], ['чел.Сотрудников'], [gap(+d.staff || '', 10), { u: 1, v: 1 }], ['чел.']]), d.status === 'draft' ? 'ЧЕРНОВИК' : null);
+    ws.mergeCells(r, 1, r + 1, 1); put(ws, r, 1, 'Меню', { b: 1, size: 13, h: 'center', box: true }); ws.mergeCells(r, 2, r, n); put(ws, r, 2, 'Наименование продуктов,подлежащих закладке в котел', { b: 1, size: 10, h: 'center', box: true }); r++;
+    cols.forEach((c, i) => { const x = put(ws, r, i + 2, c ? c.label : null, { b: 1, size: 10, box: true, rot: 90, h: 'center' }); if (c && !c.print) ink(x); }); ws.getCell(r, 1).border = box; ws.getRow(r++).height = 50;
+    for (const s of F.parts) {
+      put(ws, r, 1, s.title, { b: 1, h: 'center', box: true }); ws.mergeCells(r, 2, r, n); put(ws, r, 2, null, { box: true }); r++;
+      s.rows.forEach((w, i) => {
+        const x = put(ws, r, 1, null, { box: true }); x.value = rich([[`${i + 1}.  `], [w.name, { b: false, v: 1 }]]);
+        cols.forEach((c, j) => { const l = c && w.cells[c.p], y = put(ws, r, j + 2, !l ? null : l.q == null ? '?' : `${C.num(l.q)}\n${gap('', Math.max(1, 9 - C.num(l.pc, 5).length))}${C.num(l.pc, 5)}`, { size: 8, box: true, h: 'left' }); if (l && l.q != null) { ink(y).border = { ...box, diagonal: { up: true, down: false, style: 'thin', color: { argb: 'FF444444' } } }; } });
+        ws.getRow(r++).height = 24;
+      });
+    }
+    line(ws, r, Array(n).fill(null)); ws.getRow(r++).height = 9;
+    const row = (title, f) => { put(ws, r, 1, title, { b: 1, box: true }); cols.forEach((c, j) => ink(put(ws, r, j + 2, c && t[c.p] ? f(c.p, j) : null, { size: 10, h: 'center', box: true }))); ws.getRow(r++).height = 17; };
+    row('Итого на одного человека', p => C.rnd(F.one[p], F.one[p] < 0.001 ? 4 : 3)); row('Итого к выдаче', p => t[p]); row('Цена', p => F.price[p]);
+    row('На сумму', (p, j) => { const c = ws.getColumn(j + 2).letter; return { formula: `ROUND(${c}${r - 2}*${c}${r - 1},2)`, result: F.sum[p] }; });
+    r += 1; put(ws, r, 2, 'выдал:', { b: 1, wrap: false }); put(ws, r, 12, 'принял:', { b: 1, wrap: false }); r += 2; note(ws, r, n, d.status === 'paper');
+    return ws;
+  }
+
+  // Накопительная ведомость: строки и графы как на бланке сада
+  function month(wb, ym, S) {
+    const V = D.ved(ym, S), n = V.cols + 5, ws = sheet(wb, 'Накопительная ведомость', true, [4, 21, ...Array(V.cols).fill(4.7), 7.5, 7, 9]); let r = 1;
+    wide(ws, r++, n, 'Накопительная  ведомость', { b: 1, size: 13, h: 'center' });
+    wide(ws, r++, n, rich([[D.head(S, 'vedName') + '      “'], [gap('', 6), { u: 1 }], ['”'], [gap(V.month, 22), { u: 1, v: 1 }], [`${V.year}-ж.`]], 12), { h: 'center' }); r++;
+    line(ws, r, ['№', 'Наименнование продуктов', ...Array(V.cols).fill(null), 'к-во', 'цена', 'сумма'], { b: 1, h: 'center' }); V.days.forEach((d, i) => ink(put(ws, r, i + 3, +d.date.slice(8), { h: 'center', box: true }))); ws.getRow(r++).height = 32;
+    const A = ws.getColumn(3).letter, Z = ws.getColumn(V.cols + 2).letter, Q = ws.getColumn(n - 2).letter, P = ws.getColumn(n - 1).letter;
+    V.rows.forEach((x, i) => {
+      put(ws, r, 1, i + 1, { b: 1, h: 'center', box: true }); put(ws, r, 2, x.label, { b: 1, box: true });
+      for (let j = 0; j < V.cols; j++) ink(put(ws, r, j + 3, V.days[j] ? (V.days[j].issue || {})[x.p] || null : null, { size: 10, h: 'center', box: true }));
+      ink(put(ws, r, n - 2, x.out ? { formula: `ROUND(SUM(${A}${r}:${Z}${r}),3)`, result: x.out } : null, { h: 'center', box: true })); ink(put(ws, r, n - 1, x.price, { h: 'center', box: true })); ink(put(ws, r, n, x.out ? { formula: `ROUND(${Q}${r}*${P}${r},2)`, result: x.sum } : null, { h: 'center', box: true })); ws.getRow(r++).height = 17;
+    });
+    note(ws, r + 1, n, V.days.some(d => d.status === 'paper'));
+  }
+
+  function stock(wb, ym, S) {
+    const L = C.ledger(S, ym + '-01', C.monthEnd(ym)), un = C.unknown(S, ym), ps = Object.keys(S.products).filter(p => L[p].open || L[p].in || L[p].out || L[p].adj).sort((a, b) => S.products[a].o - S.products[b].o);
+    const ws = sheet(wb, 'Движение продуктов', true, [4, 26, 6, 11, 11, 11, 13, 11, 12, 30]); let r = 1;
+    wide(ws, r++, 10, `Движение продуктов за ${mname(ym)} г. ${S.settings.name || ''}`, { b: 1, size: 13, h: 'center' });
+    line(ws, r++, ['№', 'Продукт', 'Ед.', 'Остаток на начало', 'Приход', 'Расход', 'Пересчёт (+/−)', 'Остаток на конец', 'Сумма остатка, сом', 'Примечание'], { b: 1, h: 'center', size: 10 });
+    ps.forEach((p, i) => { const x = L[p]; line(ws, r, [i + 1, name(S, p), S.products[p].u, x.open, x.in, x.out, x.adj, { formula: `ROUND(D${r}+E${r}-F${r}+G${r},3)`, result: x.end }, C.rnd(x.end * x.price, 2), un.has(p) ? 'Расход внесён не полностью' : x.end < 0 ? 'Списано больше, чем получено' : null], { size: 10 }); r++; }); r++;
+    wide(ws, r, 10, 'Составил: ____________________');
+  }
+
+  function invoice(wb, i, S, k) {
+    const ws = sheet(wb, 'Накладная ' + k, false, [4, 34, 13, 10, 10, 12, 26]); let r = 1;
+    wide(ws, r++, 7, `Накладная № ${i.no || '____'} от ${i.noDay ? '____ ' + mname(i.date.slice(0, 7)) : C.ru(i.date)} г.`, { b: 1, size: 13 }); wide(ws, r++, 7, `Поставщик: ${i.sup || '____'}   Основание: ${i.basis || '____'}`);
+    line(ws, r++, ['№', 'Товар', 'Ед.', 'Кол-во', 'Цена', 'Сумма', 'Продукт на складе'], { b: 1, h: 'center' }); const a = r;
+    i.lines.forEach((l, j) => line(ws, r++, [j + 1, l.name, l.unit, l.qty, l.price, l.sum, l.p ? name(S, l.p) + (l.k && l.k !== 1 ? ` (×${C.num(l.k)} ${S.products[l.p].u})` : '') : '—'], { size: 10 }));
+    line(ws, r, [null, 'Итого', null, null, null, { formula: `SUM(F${a}:F${r - 1})`, result: C.rnd(i.lines.reduce((x, l) => x + (+l.sum || 0), 0), 2) }, null], { b: 1 });
+  }
+
+  // Недельное меню: как утверждает директор
+  function menu(wb, mon, S) {
+    const M = D.menu(mon, S), g = S.settings; if (!M.days.some(x => x.day && x.day.meals && Object.values(x.day.meals).flat().length)) return;
+    const ws = sheet(wb, 'Меню ' + C.ru(mon).slice(0, 5), true, [13, 29, 29, 29, 29, 29]); let r = 1;
+    const right = v => { ws.mergeCells(r, 5, r, 6); put(ws, r++, 5, v, { b: 1, size: 12, h: 'center' }); };
+    right('Бекитемин'); right(D.head(S, 'menuHead')); ws.getRow(r - 1).height = 32; right('___________' + (g.director || ''));
+    wide(ws, r++, 6, `Жумалык меню   ${C.ru(M.mon)} ж - ${C.ru(M.days[4].date)}-ж`, { b: 1, size: 14, h: 'center' });
+    line(ws, r, ['Убактысы', ...M.days.map(x => x.title)], { b: 1, size: 12, h: 'center' }); ws.getRow(r++).height = 30;
+    for (const x of M.rows) {
+      put(ws, r, 1, `${x.title.join('\n')}\n${x.time}`, { b: 1, size: 11, h: 'center', rot: 90, box: true });
+      x.cells.forEach((c, i) => { const y = put(ws, r, i + 2, null, { h: 'center', box: true }); if (c.length) y.value = rich(c.flatMap((z, j) => [[z.name + ' ', { i: 1 }], [z.out + (j < c.length - 1 ? '\n' : ''), { b: false, i: 1 }]]), 12); });
+      ws.getRow(r++).height = Math.max(96, ...x.cells.map(c => c.reduce((a, z) => a + Math.ceil((z.name.length + z.out.length + 1) / 27) * 16.5, 8)));
+    }
+    r++; for (const [t, v] of [['Медайым', g.nurse], ['Башкы ашпозчу', g.cook]]) { ws.mergeCells(r, 2, r, 3); put(ws, r, 2, t, { b: 1, size: 12, h: 'center' }); ws.mergeCells(r, 4, r, 5); put(ws, r++, 4, v || null, { b: 1, size: 12 }); }
+  }
+
+  function act(wb, c, S) {
+    const L = C.ledger(S, null, C.plus(c.date, -1)), ws = sheet(wb, 'Пересчёт ' + C.ru(c.date).slice(0, 5), false, [4, 28, 7, 13, 13, 13, 14]); let r = 1;
+    wide(ws, r++, 7, `Акт пересчёта продуктов на складе от ${C.ru(c.date)} г.`, { b: 1, size: 13, h: 'center' }); wide(ws, r++, 7, S.settings.name || '', { h: 'center' });
+    line(ws, r++, ['№', 'Продукт', 'Ед.', 'По книге', 'Фактически', 'Разница', 'Сумма, сом'], { b: 1, h: 'center' });
+    Object.keys(c.items).sort((a, b) => S.products[a].o - S.products[b].o).forEach((p, i) => { const b = (c.book || {})[p] != null ? c.book[p] : L[p].end; line(ws, r, [i + 1, name(S, p), S.products[p].u, b, c.items[p], { formula: `ROUND(E${r}-D${r},3)`, result: C.rnd(c.items[p] - b) }, C.rnd((c.items[p] - b) * L[p].price, 2)], { size: 10 }); r++; });
+    r++; wide(ws, r++, 7, `Причина расхождений: ${c.why || '________________________________________'}`); r++; wide(ws, r++, 7, 'Комиссия: ____________________   ____________________   ____________________');
+  }
+
+  // Раскладка всех блюд для проверки и подписи
+  function cards(wb, S) {
+    const ws = sheet(wb, 'Техкарты', false, [26, 14, 26, 12, 14, 40]); ws.pageSetup.fitToPage = false; ws.pageSetup.scale = 66; let r = 1, pt = 110; const PAGE = 1080, K = [['kasha', 'Каши'], ['soup', 'Супы'], ['main', 'Вторые блюда'], ['salad', 'Салаты'], ['bake', 'Выпечка и фрукты'], ['drink', 'Напитки'], ['bread', 'Хлеб'], ['add', 'Добавки']];
+    wide(ws, r++, 6, 'Утверждаю. Директор ____________________  «___» ____________ 20___ г.', { h: 'right' }); wide(ws, r++, 6, 'Техкарты: раскладка продуктов на одного ребёнка, брутто', { b: 1, size: 13, h: 'center' }); wide(ws, r++, 6, S.settings.name || '', { h: 'center' });
+    line(ws, r, ['Блюдо', 'Выход', 'Продукт', 'На одного', 'На 100 детей', 'Откуда нормы'], { b: 1, h: 'center' }); ws.views = [{ state: 'frozen', ySplit: r }]; ws.pageSetup.printTitlesRow = `${r}:${r}`; r++;
+    for (const [k, t] of K) {
+      const a = Object.values(S.dishes).filter(x => !x.off && (x.kind || 'main') === k).sort((x, y) => x.n.localeCompare(y.n, 'ru')); if (!a.length) continue;
+      const tall = d => Math.max(d.items.length * 15, Math.ceil(String(d.src || '').length / 42) * 13 + 2 * d.items.length), next = h => { if (pt + h > PAGE) { ws.getRow(r - 1).addPageBreak(); pt = 30; } pt += h; };
+      next(15 + tall(a[0])); pt -= tall(a[0]); ws.mergeCells(r, 1, r, 6); put(ws, r++, 1, t, { b: 1, box: true });
+      for (const d of a) { next(tall(d)); const from = r; for (const i of d.items) { const pr = S.products[i.p], pc = C.piece(pr.u), u = pc ? pr.u : pr.u === 'л' ? 'мл' : 'г'; line(ws, r++, [d.n, d.out, pr.n + (i.e ? ' *' : ''), i.s == null ? '' : `${C.num(i.s)}${i.y != null && i.y !== i.s ? '/' + C.num(i.y) : ''} ${u}`, i.s == null ? '' : `${C.num(pc ? i.s * 100 : i.s / 10)} ${pr.u}`, d.src], { size: 10 }); }
+        if (r - from > 1) for (const c of [1, 2, 6]) ws.mergeCells(from, c, r - 1, c); const need = Math.ceil(String(d.src || '').length / 42) * 13; if (need > (r - from) * 15) for (let q = from; q < r; q++) ws.getRow(q).height = need / (r - from) + 2; else for (let q = from; q < r; q++) ws.getRow(q).height = 15; }
+    }
+    r++; wide(ws, r++, 6, '* Расчётная норма: в документах сада её не было, подобрана по расходу и закупке за ноябрь 2026 г.', { size: 9 }); r++; wide(ws, r++, 6, 'Медсестра ____________________        Старший повар ____________________');
+  }
+
+  function notes(wb, ym, S, today) {
+    const ws = sheet(wb, 'Замечания', false, [4, 14, 24, 80]); let r = 1; wide(ws, r++, 4, `Проверка перед ревизией, ${mname(ym)} г.`, { b: 1, size: 13 });
+    line(ws, r++, ['№', 'Важность', 'Раздел', 'Что не так'], { b: 1 }); C.audit(S, ym, today).forEach((x, i) => line(ws, r++, [i + 1, x.lvl === 'bad' ? 'исправить' : 'проверить', x.area, x.text], { size: 10 }));
+    const lg = Object.values((S.log[ym] || {}).items || {}).concat(Object.entries(S.log).filter(([m]) => m !== ym).flatMap(([, x]) => Object.values(x.items || {}).filter(e => e.ym === ym))).sort((a, b) => a.at < b.at ? -1 : 1);
+    const w2 = sheet(wb, 'Журнал изменений', false, [18, 24, 70, 40]); line(w2, 1, ['Когда', 'Кто', 'Что', 'Причина'], { b: 1 }); lg.forEach((e, i) => line(w2, i + 2, [new Date(e.at).toLocaleString('ru-RU'), e.who, e.what, e.why || ''], { size: 10 }));
+  }
+
+  async function make(fill) { await load(); const wb = new root.ExcelJS.Workbook(); fill(wb); return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); }
+  root.Excel = {
+    day: (d, S) => make(wb => request(wb, d, S)),
+    week: (mon, S) => make(wb => menu(wb, mon, S)),
+    month: (ym, S) => make(wb => { month(wb, ym, S); stock(wb, ym, S); }),
+    act: (c, S) => make(wb => act(wb, c, S)), cards: S => make(wb => cards(wb, S)),
+    pack: (ym, S, today) => make(wb => {
+      notes(wb, ym, S, today); month(wb, ym, S); stock(wb, ym, S);
+      Object.values(S.invoices).filter(i => C.inMonth(i.date, ym)).sort((a, b) => a.date < b.date ? -1 : 1).forEach((i, k) => invoice(wb, i, S, k + 1));
+      for (let m = C.monday(ym + '-01'); m <= C.monthEnd(ym); m = C.plus(m, 7)) menu(wb, m, S);
+      Object.values(S.days).filter(d => C.inMonth(d.date, ym) && d.status !== 'draft' && d.lines).sort((a, b) => a.date < b.date ? -1 : 1).forEach(d => request(wb, d, S));
+      Object.values(S.counts).filter(c => C.inMonth(c.date, ym)).forEach(c => act(wb, c, S));
+    }), mname
+  };
+})(self);
