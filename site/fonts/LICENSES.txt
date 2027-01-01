@@ -1,5 +1,8 @@
 Шрифты для PDF: сокращённые копии Tinos, Carlito и Golos Text (только нужные знаки).
 
+Tinos: Copyright 2026 The Tinos Project Authors (https://github.com/googlefonts/tinos), SIL Open Font License 1.1, текст лицензии ниже тот же.
+Сокращённая копия Carlito названа Pitanie Sans: имя Carlito авторы оставили за собой.
+
 ===== carlito
 Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito), with Reserved Font Name "Carlito"
 
