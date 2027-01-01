@@ -1,0 +1,38 @@
+// Печать без скачивания: бланк раскладывается на листы А4 поперёк. Длинная ведомость делится на две стороны, как бумажная.
+(function (root) {
+  const W = 1060, H = 728, box = () => document.getElementById('print'); // поле листа 281 × 193 мм в точках экрана
+  const name = document.title; // к нему возвращаемся после печати, даже если бланков было несколько подряд
+  let asked = false;
+
+  // Один лист: убираем подсказки экрана и подбираем масштаб, при котором бланк занимает лист целиком
+  function page(html, draft, keep) {
+    const g = document.createElement('div'); g.className = 'pg'; g.innerHTML = html;
+    const p = g.querySelector('.paper'); g.replaceChildren(p);
+    p.querySelectorAll('.add, span.err').forEach(x => x.replaceWith(''));
+    p.querySelectorAll('.err').forEach(x => x.classList.remove('err'));
+    p.querySelectorAll('td.x').forEach(x => x.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 10 10" preserveAspectRatio="none"><path d="M0 10L10 0"/></svg>')); // линия вместо фона: фон принтеры теряют
+    if (draft) p.insertAdjacentHTML('beforebegin', '<p class="dr">ЧЕРНОВИК</p>');
+    if (keep) { const b = p.querySelector('tbody'), r = [...b.rows]; b.replaceChildren(...r.filter((x, i) => keep(i, r.length))); }
+    box().append(g);
+    let a = 0.4, b = 1.1;
+    for (let i = 0; i < 9; i++) { const z = (a + b) / 2; p.style.width = W / z + 'px'; if (p.getBoundingClientRect().height * z <= H) a = z; else b = z; }
+    p.style.width = W / a + 'px'; p.style.zoom = a;
+    return a;
+  }
+  function lay(html, draft) {
+    const x = box(); x.replaceChildren(); if (!html) return;
+    const clean = () => { x.innerHTML = '<style>@page{size:A4 landscape;margin:0}</style>'; };
+    x.className = 'm'; clean();
+    if (page(html, draft) < 0.7 && x.querySelector('.ved')) { clean(); page(html, draft, (i, n) => i < Math.ceil(n / 2)); page(html, draft, (i, n) => i >= Math.ceil(n / 2)); }
+    x.className = '';
+  }
+  async function print(html, title, draft) {
+    const f = document.fonts, need = ['700 14px Tinos', 'italic 400 14px Tinos', 'italic 700 14px Tinos', '700 14px Carlito', '500 14px "Golos Text"'];
+    if (f && f.load) await Promise.race([Promise.all(need.map(n => f.load(n, 'Яaү'))).catch(() => 0), new Promise(r => setTimeout(r, 1500))]);
+    lay(html, draft); asked = true; document.title = title; root.print();
+  }
+  root.addEventListener('afterprint', () => { document.title = name; asked = false; });
+  // Печать из меню браузера даёт тот же лист, что и кнопка
+  const watch = now => root.addEventListener('beforeprint', () => { if (!asked) { const n = now() || {}; lay(n.html, n.draft); } });
+  root.Print = { print, lay, watch };
+})(self);

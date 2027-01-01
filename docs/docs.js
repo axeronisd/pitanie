@@ -11,7 +11,7 @@
   const KG = ['Дүйшөмбү', 'Шейшемби', 'Шаршемби', 'Бейшемби', 'Жума'], KGM = { b: ['Эртең мененки', 'тамак'], l: ['Түшкү', 'тамак'], t: ['Түштөн', 'кийинки чай'] };
   const TIMES = { b: '09:00-09:30', l: '12:00-12:30', t: '15:00-15:30' };
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-  const head = (S, k) => S.settings[k] || { reqName: S.settings.name, vedName: S.settings.nameKg, menuHead: S.settings.nameKg }[k] || '';
+  const head = (S, k) => S.settings[k] || { reqName: S.settings.name && S.settings.name + ' ', vedName: S.settings.nameKg || S.settings.name, menuHead: S.settings.nameKg || S.settings.name }[k] || '';
   const portion = s => { const m = /^([\d.,/ ]+)\s*([^\d]*)$/.exec(s || ''); return !s ? '' : m ? m[1].trim().split('/').map(x => `(${x.trim()}${m[2].trim()})`).join(' ') : `(${s})`; };
   const live = D => D.status === 'draft' || !!D.over;
 

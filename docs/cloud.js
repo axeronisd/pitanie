@@ -7,7 +7,6 @@
 
   // ——— вход
   const tel = s => { s = s.trim().toLowerCase(); if (s.includes('@')) return s; let d = s.replace(/\D/g, ''); if (d.length === 10 && d[0] === '0') d = '996' + d.slice(1); else if (d.length === 9) d = '996' + d; return d.length >= 11 && d.length <= 15 ? d + '@tel.invalid' : ''; };
-  const show = l => l.endsWith('@tel.invalid') ? '+' + l.split('@')[0] : l;
   const SAY = { code: 'Код не подошёл: он уже использован или прошло 7 дней. Попросите новый', login: 'Проверьте номер телефона или почту', password: 'Пароль слишком простой: нужно не меньше 8 знаков', exists: 'Этот номер уже занят. Войдите со своим паролем, а если он забыт, попросите ссылку для нового пароля', net: 'Нет связи. Проверьте интернет и повторите' };
   let join = hash.has('i');
   function gate(err) {
@@ -36,12 +35,15 @@
   });
   async function enter() {
     const { data: { session } } = await sb.auth.getSession(); if (!session) return gate();
-    const { data, error } = await sb.from('members').select('garden, name, role, login, gardens(name)').eq('uid', session.user.id).limit(1);
-    if (error) return gate(SAY.net); if (!data.length) { await sb.auth.signOut({ scope: 'local' }); return gate('Для этого входа нет доступа ни к одному саду'); }
+    const [{ data, error }, own] = await Promise.all([sb.from('members').select('garden, name, role, login').eq('uid', session.user.id).limit(1), sb.from('owners').select('login').eq('uid', session.user.id).maybeSingle()]);
+    if (error || own.error) return gate(SAY.net); if (location.hash.startsWith('#i=')) history.replaceState(null, '', location.pathname);
+    if (own.data) { me = own.data; $('#gate').hidden = true; delete document.body.dataset.gate; return who.desk(me.login); }
+    if (!data.length) { await sb.auth.signOut({ scope: 'local' }); return gate('Для этого входа нет доступа ни к одному саду'); }
     me = { ...data[0], uid: session.user.id }; garden = me.garden; const w = $('#who'); w.value = me.name; w.readOnly = true;
-    if (location.hash.startsWith('#i=')) history.replaceState(null, '', location.pathname); $('#gate').hidden = true; delete document.body.dataset.gate; open();
+    $('#gate').hidden = true; delete document.body.dataset.gate; open();
   }
   const out = async () => { await sb.auth.signOut({ scope: 'local' }); location.reload(); };
+  const who = Access(sb, out);
   sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && me) location.reload(); });
 
   // ——— база: всё читается один раз, дальше приходят только изменения
@@ -77,30 +79,5 @@
   };
   const kit = { db, downloads, assets }; window.claude = { use: async n => { await inside; return kit[n] || null; } };
 
-  // ——— настройки: кто имеет доступ
-  const ROLE = { admin: 'даёт доступ', edit: 'вносит данные' };
-  async function access(main) {
-    const s = document.createElement('section'); s.id = 'access'; main.prepend(s);
-    const head = `<div class="row"><h2 class="grow">Доступ</h2><button id="a-out">Выйти</button></div><p class="mut" style="margin:4px 0 12px">Вы вошли как ${esc(me.name)}, ${esc(show(me.login))}</p>`; s.innerHTML = head;
-    const admin = me.role === 'admin'; let team = [], inv = [];
-    const draw = async () => {
-      const [a, b] = await Promise.all([sb.from('members').select('uid, name, login, role').eq('garden', garden).order('created_at'), admin ? sb.from('invites').select('id, name, role, expires_at').eq('garden', garden).is('used_at', null).gt('expires_at', new Date().toISOString()) : { data: [] }]); if (a.error || b.error) return; team = a.data; inv = b.data;
-      s.innerHTML = head + `<table><tbody>${team.map(m => `<tr><td>${esc(m.name)}<small>${esc(show(m.login))}</small></td><td>${ROLE[m.role]}</td><td class="n">${admin && m.uid !== me.uid ? `<button class="txt" data-new="${m.uid}">Новый пароль</button> <button class="txt" data-del="${m.uid}">Убрать</button>` : ''}</td></tr>`).join('')}${inv.map(i => `<tr><td>${esc(i.name)}<small>код до ${new Date(i.expires_at).toLocaleDateString('ru-RU')}</small></td><td>приглашение</td><td class="n"><button class="txt" data-inv="${i.id}">Отозвать</button></td></tr>`).join('')}</tbody></table>${admin ? '<button class="main" id="a-add" style="margin-top:14px">Пригласить</button>' : ''}`;
-    };
-    const dlg = html => new Promise(ok => { const d = $('#dlg'); d.innerHTML = `<form method="dialog">${html}</form>`; d.returnValue = ''; d.onclose = () => ok(d.returnValue === 'ok' ? Object.fromEntries([...d.querySelectorAll('input,select')].map(i => [i.name, i.value.trim()])) : null); d.showModal(); });
-    s.onclick = async e => {
-      const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); if (b.id === 'a-out') return out();
-      if (b.dataset.del) { const m = team.find(x => x.uid === b.dataset.del); if (await dlg(`<h2>Убрать доступ?</h2><p>${esc(m.name)} больше не сможет войти. Записи останутся.</p><div class="row"><button class="main" value="ok">Убрать</button><button value="">Отмена</button></div>`)) { await sb.from('members').delete().eq('garden', garden).eq('uid', m.uid); draw(); } }
-      if (b.dataset.inv) { await sb.from('invites').delete().eq('id', b.dataset.inv); draw(); }
-      if (b.id === 'a-add' || b.dataset.new) {
-        const old = team.find(x => x.uid === b.dataset.new);
-        const r = old ? await dlg(`<h2>Новый пароль?</h2><p>${esc(old.name)} получит ссылку и придумает новый пароль. Телефон или почту нужно вписать прежние: ${esc(show(old.login))}.</p><div class="row"><button class="main" value="ok">Создать ссылку</button><button value="">Отмена</button></div>`) && { name: old.name, role: old.role } : await dlg(`<h2>Пригласить</h2><label class="f">Имя и должность, так будет в журнале<input name="name" required maxlength="80" placeholder="Айгуль, медсестра"></label><label class="f">Что может<select name="role"><option value="edit">Вносит данные</option><option value="admin">Вносит данные и даёт доступ</option></select></label><div class="row"><button class="main" value="ok">Создать код</button><button value="" formnovalidate>Отмена</button></div>`); if (!r || !r.name) return;
-        const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', code = [...crypto.getRandomValues(new Uint8Array(12))].map(x => abc[x % 32]).join(''), h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code)))].map(x => x.toString(16).padStart(2, '0')).join('');
-        const { error } = await sb.from('invites').insert({ garden, name: r.name, role: r.role, hash: h }), link = location.href.split('#')[0] + '#i=' + code; if (error) { console.error(error); return dlg('<h2>Код не создан</h2><p>Проверьте связь и повторите.</p><button class="main" value="">Понятно</button>'); }
-        draw(); const copyIt = navigator.clipboard ? '<button type="button" class="main" id="a-copy">Скопировать ссылку</button>' : ''; const shown = dlg(`<h2>${esc(r.name)}</h2><p>Отправьте эту ссылку лично. Она откроет вход один раз, в течение 7 дней. Потом её не посмотреть, только создать новую.</p><input readonly value="${esc(link)}" aria-label="Ссылка"><div class="row">${copyIt}<button value="">Готово</button></div>`); const c = $('#a-copy'); if (c) c.onclick = () => navigator.clipboard.writeText(link).then(() => c.textContent = 'Скопировано'); await shown;
-      }
-    };
-    draw();
-  }
-  window.Cloud = { access }; enter();
+  window.Cloud = { access: main => who.team(main, me) }; enter();
 }
